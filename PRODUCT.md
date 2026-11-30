@@ -27,8 +27,8 @@ The trust gaps of buying books over chat and Facebook pages are closed by mechan
 Prices are in BDT (৳, en-IN grouping). Delivery goes to a saved address. Cash on delivery is the default payment habit. Visitors can browse without an account and register only to order. There is a cart, promo codes and order history with email notifications on status changes.
 
 ## Capabilities and Constraints
-- Stack: React 19 + Vite (client), Node/Express + MySQL (server). Roles: Customer, Admin.
-- The catalogue API is not built yet; the landing page reads `client/src/data/catalogue.js`, which mirrors `server/src/db/seed.js`.
+- Stack: React 19 + Vite (client), Supabase (Postgres, Auth, Data API) as the backend. Roles: Customer, Admin.
+- The catalogue comes from Supabase (`search_books`, `book_list`, `genre_list`); seed data is in `supabase/seed.sql`.
 - Card payments are **simulated**: no real card details are collected. This must stay disclosed.
 - Genres: Novel, Science Fiction, Documentary, History, Academic, Biography.
 - Low-stock threshold: fewer than 5 copies.

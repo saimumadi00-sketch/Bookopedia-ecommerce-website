@@ -1,0 +1,26 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "*",
+        "value": "*",
+        "files": [
+          ".superpowers/brainstorm/2560-1794414777/content/directions.html"
+        ],
+        "createdAt": "2026-11-11T16:34:07.498Z",
+        "reason": "Claude: throwaway brainstorm thumbnails of alternative directions; fonts and small sizes are deliberately outside the current DESIGN.md"
+      },
+      {
+        "rule": "*",
+        "value": "*",
+        "files": [
+          ".superpowers/brainstorm/2560-1794414777/content/directions-v2.html"
+        ],
+        "createdAt": "2026-11-11T16:34:39.479Z",
+        "reason": "Claude: throwaway brainstorm thumbnails of alternative directions"
+      }
+    ]
+  }
+}

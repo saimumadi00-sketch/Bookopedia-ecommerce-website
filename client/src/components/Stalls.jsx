@@ -1,16 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router';
 import { AnimatePresence, animate, motion, useReducedMotion } from 'motion/react';
-import { books, genres, formatBDT, formatISBN, LOW_STOCK_THRESHOLD } from '../data/catalogue.js';
-
-// Each genre is a stall. Banner cloth colour and Bangla signboard name per stall.
-const STALL = {
-  novel: { cloth: '#C8332B', ink: '#FFFFFF', bn: 'উপন্যাস' },
-  'science-fiction': { cloth: '#2C3E8C', ink: '#FFFFFF', bn: 'বিজ্ঞান কল্পকাহিনি' },
-  documentary: { cloth: '#157780', ink: '#FFFFFF', bn: 'প্রামাণ্য' },
-  history: { cloth: '#F2B233', ink: '#1A1412', bn: 'ইতিহাস' },
-  academic: { cloth: '#7A4A22', ink: '#FFFFFF', bn: 'একাডেমিক' },
-  biography: { cloth: '#C2306C', ink: '#FFFFFF', bn: 'জীবনী' },
-};
+import { stallFor } from '../data/catalogue.js';
+import BookItem from './BookItem.jsx';
 
 // Banner is 152px tall (9.5rem). Rolled up, only a 28px band of cloth shows.
 const BANNER = {
@@ -30,15 +22,8 @@ const counterItem = {
   in: { opacity: 1, y: 0, rotate: 0, transition: { type: 'spring', stiffness: 260, damping: 24 } },
 };
 
-const booksIn = (slug) => books.filter((b) => b.genre === slug);
-
-function StockNote({ stock }) {
-  if (stock === 0) return <span className="stock stock--out">Out of stock</span>;
-  if (stock < LOW_STOCK_THRESHOLD) return <span className="stock stock--low">Only {stock} left</span>;
-  return <span className="stock">{stock} in stock</span>;
-}
-
-export default function Stalls() {
+/** genres: [{ slug, name, description, bookCount }] and books from GET /api/books. */
+export default function Stalls({ genres, books }) {
   const [active, setActive] = useState(genres[0].slug);
   const tabs = useRef([]);
   const banners = useRef({});
@@ -68,16 +53,16 @@ export default function Stalls() {
     tabs.current[next]?.focus();
   };
 
-  const stall = STALL[active];
+  const stall = stallFor(active);
   const genre = genres.find((g) => g.slug === active);
-  const shelf = booksIn(active);
+  const shelf = books.filter((b) => b.genre === active);
 
   return (
     <div className="stalls">
       <div className="stall-row" role="tablist" aria-label="Genre stalls">
         {genres.map((g, i) => {
-          const s = STALL[g.slug];
-          const n = booksIn(g.slug).length;
+          const s = stallFor(g.slug);
+          const n = g.bookCount;
           const selected = g.slug === active;
           const banner = {
             rolled: { clipPath: BANNER.rolled, transition: { clipPath: { duration: 0.3, ease: EASE_OUT } } },
@@ -107,7 +92,7 @@ export default function Stalls() {
                 <span className="stall__name">{g.name}</span>
               </span>
               <motion.span className="stall__banner" variants={banner} ref={(el) => (banners.current[g.slug] = el)}>
-                <span className="stall__blurb">{g.blurb}</span>
+                <span className="stall__blurb">{g.description}</span>
                 <span className="stall__count">{n} {n === 1 ? 'title' : 'titles'}</span>
               </motion.span>
             </motion.button>
@@ -124,7 +109,7 @@ export default function Stalls() {
       >
         <div className="counter__head">
           <h3 className="counter__title">On the {genre.name.toLowerCase()} counter</h3>
-          <a className="link-paint" href={`/books?genre=${active}`}>All {genre.name.toLowerCase()} books</a>
+          <Link className="link-paint" to={`/books?genre=${active}`}>All {genre.name.toLowerCase()} books</Link>
         </div>
         <AnimatePresence mode="wait" initial={false}>
           <motion.ul
@@ -137,21 +122,7 @@ export default function Stalls() {
           >
             {shelf.map((b) => (
               <motion.li className="item" key={b.isbn} variants={reduce ? undefined : counterItem}>
-                <a className="item__cover" href={`/books/${b.isbn}`} aria-hidden="true" tabIndex={-1}>
-                  <span className="item__cover-title">{b.title}</span>
-                  <span className="item__cover-author">{b.author.split(' ').at(-1)}</span>
-                </a>
-                <div className="item__label">
-                  <h4 className="item__title"><a href={`/books/${b.isbn}`}>{b.title}</a></h4>
-                  <p className="item__author">{b.author}</p>
-                  <p className="item__desc">{b.description}</p>
-                  <dl className="item__facts">
-                    <div><dt>ISBN</dt><dd className="num">{formatISBN(b.isbn)}</dd></div>
-                    <div><dt>Published</dt><dd className="num">{b.year}</dd></div>
-                    <div><dt>Price</dt><dd className="num item__price">{formatBDT(b.price)}</dd></div>
-                    <div><dt>Availability</dt><dd><StockNote stock={b.stock} /></dd></div>
-                  </dl>
-                </div>
+                <BookItem book={b} />
               </motion.li>
             ))}
           </motion.ul>

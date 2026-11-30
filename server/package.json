@@ -18,6 +18,7 @@
   "jest": {
     "testEnvironment": "node",
     "globalSetup": "./tests/globalSetup.js",
+    "globalTeardown": "./tests/globalTeardown.js",
     "setupFiles": [
       "./tests/setupEnv.js"
     ],
@@ -39,6 +40,7 @@
   },
   "devDependencies": {
     "jest": "^30.5.2",
+    "mysql-memory-server": "^1.18.0",
     "supertest": "^7.3.2"
   }
 }

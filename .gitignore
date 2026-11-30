@@ -22,7 +22,9 @@ pnpm-debug.log*
 # Local AI tool / editor config
 .codex/
 .gemini/
-.claude/
+# .claude/ stays local except the shared settings that block agent pushes (see AGENTS.md)
+.claude/*
+!.claude/settings.json
 .vscode/
 .idea/
 
@@ -33,3 +35,8 @@ desktop.ini
 
 # Browser automation session files
 .playwright-cli/
+
+# Brainstorm mockups (visual companion)
+.superpowers/
+
+.impecccable
