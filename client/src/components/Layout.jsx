@@ -18,12 +18,17 @@ function Wordmark({ as = 'link', className = '' }) {
 }
 
 function Account() {
-  const { user, ready, logout } = useAuth();
+  const { user, role, ready, logout } = useAuth();
   if (!ready) return <div className="site-header__auth" aria-hidden="true" />;
   if (user) {
+    const firstName = user.name?.trim()?.split(/\s+/)[0] || user.email;
     return (
       <div className="site-header__auth">
-        <span className="site-header__user">Signed in as <strong>{user.name.split(' ')[0]}</strong></span>
+        <Link to="/dashboard" className="link-paint">Dashboard</Link>
+        {role === 'admin' && (
+          <Link to="/admin" className="link-paint">Admin</Link>
+        )}
+        <span className="site-header__user">Signed in as <strong>{firstName}</strong></span>
         <button type="button" className="link-paint link-paint--button" onClick={logout}>Sign out</button>
       </div>
     );
