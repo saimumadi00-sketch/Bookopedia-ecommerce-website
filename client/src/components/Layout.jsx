@@ -3,6 +3,7 @@ import { Link, Outlet, useLocation } from 'react-router';
 import { MotionConfig } from 'motion/react';
 import Bunting from './Bunting.jsx';
 import { useAuth } from '../lib/auth.jsx';
+import { useCart } from '../lib/cart.jsx';
 
 function Wordmark({ as = 'link', className = '' }) {
   const mark = (
@@ -19,11 +20,15 @@ function Wordmark({ as = 'link', className = '' }) {
 
 function Account() {
   const { user, role, ready, logout } = useAuth();
+  const { itemCount } = useCart();
   if (!ready) return <div className="site-header__auth" aria-hidden="true" />;
   if (user) {
     const firstName = user.name?.trim()?.split(/\s+/)[0] || user.email;
     return (
       <div className="site-header__auth">
+        <Link to="/cart" className="link-paint">
+          Cart{itemCount > 0 ? ` (${itemCount})` : ''}
+        </Link>
         <Link to="/dashboard" className="link-paint">Dashboard</Link>
         {role === 'admin' && (
           <Link to="/admin" className="link-paint">Admin</Link>
@@ -43,7 +48,6 @@ function Account() {
 
 export default function Layout() {
   const { pathname, hash } = useLocation();
-  // A new page starts at the top, unless the link points at a section on it.
   useEffect(() => {
     if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();
     else window.scrollTo(0, 0);
@@ -78,7 +82,6 @@ export default function Layout() {
           <p>
             CSE327 Software Engineering project, North South University, Fall 2026.
             Prices are in BDT. Card payments are simulated — no real card details are collected.
-            Until the store goes live, the books and stock shown here are sample data.
           </p>
         </div>
       </footer>
