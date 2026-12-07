@@ -105,23 +105,18 @@ class CartService {
   }
 
   async checkout({ paymentMethod, shippingAddress, transactionId = null, phone = null }) {
-    const args = {
+    const { data, error } = await supabase.rpc('process_checkout', {
       p_payment_method: paymentMethod,
       p_shipping_address: shippingAddress,
       p_transaction_id: transactionId,
-    };
-    let { data, error } = await supabase.rpc('process_checkout', { ...args, p_phone: phone });
-    // shortcut: PGRST202 means the database still has the 3-argument function (migration
-    // 20261207000000_checkout_contact.sql not applied yet); retry without the phone. Remove once applied.
-    if (error?.code === 'PGRST202') {
-      ({ data, error } = await supabase.rpc('process_checkout', args));
-    }
+      p_phone: phone,
+    });
 
     if (error) throw new Error(error.message);
     return data;
   }
 
-  // Saved delivery details from the last order; null when none or before the migration adds the columns.
+  // Saved delivery details from the last order (migration 20261207000000); null when none saved or on error.
   async fetchDeliveryDetails(userId) {
     if (!userId) return null;
     const { data, error } = await supabase
