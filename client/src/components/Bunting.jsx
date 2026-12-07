@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
+import { m, useReducedMotion } from 'motion/react';
 
 // A string of triangular paper flags, as strung across the lanes of a book fair.
 // Drawn wide and cropped by the viewport (slice) so flags never distort.
@@ -37,7 +37,7 @@ export default function Bunting({ width = 1600, gap = 44, sag = 14, flag = 30, c
     >
       <path d={`M0 6 Q ${width / 2} ${6 + sag * 2} ${width} 6`} className="bunting__string" />
       {flags.map((f, i) => (
-        <motion.g
+        <m.g
           key={f.x}
           style={{ transformBox: 'fill-box', transformOrigin: '50% 0' }}
           initial={reduce ? false : { scaleY: 0, opacity: 0 }}
@@ -50,7 +50,7 @@ export default function Bunting({ width = 1600, gap = 44, sag = 14, flag = 30, c
           points={`${f.x - flag / 2.4},${f.y} ${f.x + flag / 2.4},${f.y} ${f.x},${f.y + flag}`}
           fill={f.fill}
         />
-        </motion.g>
+        </m.g>
       ))}
     </svg>
   );

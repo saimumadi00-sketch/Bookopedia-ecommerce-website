@@ -1,8 +1,9 @@
-import { useEffect } from 'react';
+import { Suspense, useEffect } from 'react';
 import { Link, Outlet, useLocation } from 'react-router';
-import { MotionConfig } from 'motion/react';
+import { LazyMotion, MotionConfig, domAnimation } from 'motion/react';
 import Bunting from './Bunting.jsx';
 import { useAuth } from '../lib/auth.jsx';
+import { useCart } from '../lib/cart.jsx';
 
 function Wordmark({ as = 'link', className = '' }) {
   const mark = (
@@ -18,12 +19,21 @@ function Wordmark({ as = 'link', className = '' }) {
 }
 
 function Account() {
-  const { user, ready, logout } = useAuth();
+  const { user, role, ready, logout } = useAuth();
+  const { itemCount } = useCart();
   if (!ready) return <div className="site-header__auth" aria-hidden="true" />;
   if (user) {
+    const firstName = user.name?.trim()?.split(/\s+/)[0] || user.email;
     return (
       <div className="site-header__auth">
-        <span className="site-header__user">Signed in as <strong>{user.name.split(' ')[0]}</strong></span>
+        <Link to="/cart" className="link-paint">
+          Cart{itemCount > 0 ? ` (${itemCount})` : ''}
+        </Link>
+        <Link to="/dashboard" className="link-paint">Dashboard</Link>
+        {role === 'admin' && (
+          <Link to="/admin" className="link-paint">Admin</Link>
+        )}
+        <span className="site-header__user">Signed in as <strong>{firstName}</strong></span>
         <button type="button" className="link-paint link-paint--button" onClick={logout}>Sign out</button>
       </div>
     );
@@ -38,13 +48,13 @@ function Account() {
 
 export default function Layout() {
   const { pathname, hash } = useLocation();
-  // A new page starts at the top, unless the link points at a section on it.
   useEffect(() => {
     if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();
     else window.scrollTo(0, 0);
   }, [pathname, hash]);
 
   return (
+    <LazyMotion features={domAnimation} strict>
     <MotionConfig reducedMotion="user">
       <a className="skip-link" href="#main">Skip to content</a>
 
@@ -64,7 +74,15 @@ export default function Layout() {
       </header>
 
       <main id="main" tabIndex={-1}>
-        <Outlet />
+        <Suspense
+          fallback={
+            <section className="section">
+              <div className="container"><p className="lane__status" role="status">Loading…</p></div>
+            </section>
+          }
+        >
+          <Outlet />
+        </Suspense>
       </main>
 
       <footer className="site-footer">
@@ -73,10 +91,10 @@ export default function Layout() {
           <p>
             CSE327 Software Engineering project, North South University, Fall 2026.
             Prices are in BDT. Card payments are simulated — no real card details are collected.
-            Until the store goes live, the books and stock shown here are sample data.
           </p>
         </div>
       </footer>
     </MotionConfig>
+    </LazyMotion>
   );
 }

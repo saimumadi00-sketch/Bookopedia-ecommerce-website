@@ -1,12 +1,15 @@
+import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { Cover, StockNote } from '../components/BookItem.jsx';
 import { NoticeBoard } from '../components/NoticeBoard.jsx';
+import AddToCartButton from '../components/AddToCartButton.jsx';
 import { fetchBook, useApi } from '../lib/api.js';
 import { clothStyle, formatBDT, formatISBN, stallFor } from '../data/catalogue.js';
 
 export default function Book() {
   const { isbn } = useParams();
   const { data, error } = useApi(`book:${isbn}`, () => fetchBook(isbn));
+  const [qty, setQty] = useState(1);
 
   if (error) {
     const missing = error.status === 404 || error.status === 400;
@@ -32,6 +35,8 @@ export default function Book() {
 
   const b = data;
   const stall = stallFor(b.genre);
+  const maxStock = Math.max(1, Number(b.stock || 0));
+
   return (
     <>
       <title>{`${b.title} by ${b.author} — Bookopedia`}</title>
@@ -66,9 +71,26 @@ export default function Book() {
 
               <div className="book__order">
                 <p className="book__price num">{formatBDT(b.price)}</p>
-                <p className="book__order-note">
-                  Online ordering opens with the cart in the next release. For now you can check the exact edition and live stock here.
-                </p>
+                {b.stock > 0 ? (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap', marginTop: '0.75rem' }}>
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+                      <span>Qty</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={maxStock}
+                        value={qty}
+                        onChange={(e) => setQty(Math.min(maxStock, Math.max(1, Number(e.target.value) || 1)))}
+                        className="field__input"
+                        style={{ width: '4.5rem', padding: '0.35rem 0.5rem' }}
+                      />
+                    </label>
+                    <AddToCartButton book={b} quantity={qty} />
+                    <Link className="btn" to="/cart">View cart</Link>
+                  </div>
+                ) : (
+                  <p className="book__order-note">This title is currently out of stock.</p>
+                )}
               </div>
             </div>
           </article>

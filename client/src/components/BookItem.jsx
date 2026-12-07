@@ -1,5 +1,6 @@
 import { Link } from 'react-router';
 import { formatBDT, formatISBN, LOW_STOCK_THRESHOLD } from '../data/catalogue.js';
+import AddToCartButton from './AddToCartButton.jsx';
 
 export function StockNote({ stock, threshold = LOW_STOCK_THRESHOLD }) {
   if (stock === 0) return <span className="stock stock--out">Out of stock</span>;
@@ -38,6 +39,7 @@ export default function BookItem({ book: b, headingLevel = 4 }) {
           <div><dt>Price</dt><dd className="num item__price">{formatBDT(b.price)}</dd></div>
           <div><dt>Availability</dt><dd><StockNote stock={b.stock} threshold={b.lowStockThreshold} /></dd></div>
         </dl>
+        <AddToCartButton book={b} compact />
       </div>
     </>
   );

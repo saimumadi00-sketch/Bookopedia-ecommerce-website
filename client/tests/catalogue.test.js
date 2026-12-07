@@ -14,28 +14,46 @@ const search = async (args) => {
   return data;
 };
 
+// The live catalogue grows as admins add books and its stock moves with real orders, so these tests
+// check the 13 seeded books (supabase/seed.sql) are present and correct rather than an exact total.
+const SEED_ISBNS = [
+  '9780061120084', '9780062316097', '9780133943030', '9780141439518', '9780253201157', '9780262046305', '9780441172719',
+  '9780441478125', '9780553293357', '9780670086962', '9780679745587', '9781107670983', '9781451648539',
+];
+const isSortedBy = (values, cmp) => values.every((v, i) => i === 0 || cmp(values[i - 1], v) <= 0);
+
 test('lists the seeded catalogue sorted by title, with edition and stock facts', async () => {
-  const { total, books } = await search({});
-  assert.equal(total, 13);
-  assert.deepEqual(
-    { ...books[0], id: undefined },
-    {
-      id: undefined, title: 'A History of Bangladesh', author: 'Willem van Schendel', isbn: '9781107670983', price: 990,
-      stock: 4, lowStockThreshold: 5, imageUrl: null, year: 2009,
-      description: 'From the Bengal delta to the modern state.', genre: 'history', genreName: 'History',
-    }
-  );
+  const { total, books } = await search({ page_size: 100 });
+  assert.equal(books.length, total);
+  assert.ok(total >= SEED_ISBNS.length, `expected at least ${SEED_ISBNS.length} books, got ${total}`);
+  const isbns = new Set(books.map((b) => b.isbn));
+  for (const isbn of SEED_ISBNS) assert.ok(isbns.has(isbn), `seed book ${isbn} is missing`);
+  assert.ok(isSortedBy(books.map((b) => b.title), (a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' })), 'sorted by title');
+
+  const { id, stock, ...facts } = books.find((b) => b.isbn === '9781107670983');
+  assert.ok(Number.isInteger(stock) && stock >= 0, 'stock is a live, non-negative count');
+  assert.deepEqual(facts, {
+    title: 'A History of Bangladesh', author: 'Willem van Schendel', isbn: '9781107670983', price: 990,
+    lowStockThreshold: 5, imageUrl: null, year: 2009,
+    description: 'From the Bengal delta to the modern state.', genre: 'history', genreName: 'History',
+  });
 });
 
-for (const [label, q, title] of [
-  ['title fragment', 'panchali', 'Pather Panchali'],
-  ['author', 'asimov', 'Foundation'],
-  ['plain ISBN', '9780441172719', 'Dune'],
-  ['hyphenated ISBN', '978-0-441-17271-9', 'Dune'],
+for (const [label, q, title, field] of [
+  ['title fragment', 'panchali', 'Pather Panchali', 'title'],
+  ['author', 'asimov', 'Foundation', 'author'],
 ]) {
   test(`searches by ${label}`, async () => {
     const { books } = await search({ q });
-    assert.deepEqual(books.map((b) => b.title), [title]);
+    assert.ok(books.some((b) => b.title === title), `${title} is found`);
+    assert.ok(books.every((b) => b[field].toLowerCase().includes(q)), `every hit matches "${q}" in its ${field}`);
+  });
+}
+
+for (const [label, q] of [['plain ISBN', '9780441172719'], ['hyphenated ISBN', '978-0-441-17271-9']]) {
+  test(`searches by ${label}`, async () => {
+    const { books } = await search({ q });
+    assert.deepEqual(books.map((b) => b.title), ['Dune']);
   });
 }
 
@@ -46,15 +64,20 @@ test('treats LIKE wildcards in the query as literal text', async () => {
 
 test('filters by genre and sorts by price', async () => {
   const { books } = await search({ genre: 'academic', sort: 'price-desc' });
-  assert.deepEqual(books.map((b) => b.price), [2950, 2400]);
+  assert.ok(books.every((b) => b.genre === 'academic'), 'only academic books');
+  assert.ok(isSortedBy(books.map((b) => b.price), (a, b) => b - a), 'highest price first');
+  // the two seeded textbooks keep their relative order
+  const seeded = books.filter((b) => SEED_ISBNS.includes(b.isbn)).map((b) => b.price);
+  assert.deepEqual(seeded, [2950, 2400]);
 });
 
 test('paginates and still reports the total past the last page', async () => {
+  const { total } = await search({});
   const page3 = await search({ page_size: 5, page_number: 3 });
-  assert.equal(page3.total, 13);
-  assert.equal(page3.books.length, 3);
-  const past = await search({ page_size: 5, page_number: 9 });
-  assert.deepEqual(past, { total: 13, books: [] });
+  assert.equal(page3.total, total);
+  assert.equal(page3.books.length, Math.max(0, Math.min(5, total - 10)));
+  const past = await search({ page_size: 5, page_number: Math.ceil(total / 5) + 1 });
+  assert.deepEqual(past, { total, books: [] });
 });
 
 test('rejects an unknown sort and a bad page', async () => {

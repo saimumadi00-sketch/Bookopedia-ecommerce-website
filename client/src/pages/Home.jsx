@@ -1,14 +1,7 @@
 import { Link, useNavigate } from 'react-router';
-import { motion, useReducedMotion } from 'motion/react';
 import Stalls from '../components/Stalls.jsx';
+import OrderFlags from '../components/OrderFlags.jsx';
 import { fetchGenres, searchBooks, useApi } from '../lib/api.js';
-
-const ORDER_STAGES = [
-  { name: 'Pending', bn: 'অপেক্ষমাণ', cloth: '#F2B233', ink: '#1A1412', text: 'Your order is placed, stock is reserved and your PDF invoice is ready.' },
-  { name: 'Processing', bn: 'প্রস্তুত হচ্ছে', cloth: '#2C3E8C', ink: '#FFFFFF', text: 'The store is packing your books.' },
-  { name: 'Shipped', bn: 'পাঠানো হয়েছে', cloth: '#C8332B', ink: '#FFFFFF', text: 'Your parcel is on its way to your saved address.' },
-  { name: 'Delivered', bn: 'পৌঁছেছে', cloth: '#1F5A3A', ink: '#FFFFFF', text: 'The books are with you. Now you can rate and review them.' },
-];
 
 const PROMISES = [
   {
@@ -28,41 +21,6 @@ const PROMISES = [
     text: 'Only customers who purchased a book can rate it, one review each, from 1 to 5 stars.',
   },
 ];
-
-// The order route hangs its flags in sequence: Pending first, Delivered last.
-const flagString = { hung: { transition: { staggerChildren: 0.22, delayChildren: 0.1 } } };
-const flagStage = {
-  folded: { opacity: 0, y: -28, rotate: -8 },
-  hung: { opacity: 1, y: 0, rotate: 0, transition: { type: 'spring', stiffness: 210, damping: 13 } },
-};
-
-function OrderFlags() {
-  const reduce = useReducedMotion();
-  return (
-    <motion.ol
-      className="flags"
-      variants={flagString}
-      initial={reduce ? false : 'folded'}
-      whileInView="hung"
-      viewport={{ once: true, amount: 0.25 }}
-    >
-      {ORDER_STAGES.map((s) => (
-        <motion.li
-          className="flags__stage"
-          key={s.name}
-          style={{ '--cloth': s.cloth, '--cloth-ink': s.ink, transformOrigin: '50% 0' }}
-          variants={flagStage}
-        >
-          <span className="flags__flag">
-            <span lang="bn" className="flags__bn">{s.bn}</span>
-            <span className="flags__name">{s.name}</span>
-          </span>
-          <p className="flags__text">{s.text}</p>
-        </motion.li>
-      ))}
-    </motion.ol>
-  );
-}
 
 const QUICK_ASKS = ['Pather Panchali', 'Asimov', '9780441172719'];
 
