@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 import { cartService } from '../lib/CartService.js';
 import { formatBDT } from '../data/catalogue.js';
+import OrderFlags, { stageIndex } from '../components/OrderFlags.jsx';
 
 export default function ReceiptPage() {
   const { purchaseCode } = useParams();
@@ -43,18 +44,19 @@ export default function ReceiptPage() {
   if (loading) {
     return (
       <section className="section">
-        <div className="container"><p className="lane__status">Loading invoice receipt…</p></div>
+        <div className="container"><p className="lane__status" role="status">Loading your invoice…</p></div>
       </section>
     );
   }
 
   if (errorMsg || !receipt) {
+    if (errorMsg) console.error('Receipt load failed:', errorMsg);
     return (
       <section className="section">
-        <div className="container">
-          <h1>Invoice Not Found</h1>
-          <p className="form-alert form-alert--error">{errorMsg || 'Invalid purchase code.'}</p>
-          <Link className="btn btn--red" to="/dashboard">Go to Dashboard</Link>
+        <div className="container cart-empty">
+          <h1>We couldn&apos;t find this invoice</h1>
+          <p className="board__lede">Check the order code, or open the order from your dashboard.</p>
+          <Link className="btn btn--red" to="/dashboard">Go to my orders</Link>
         </div>
       </section>
     );
@@ -64,93 +66,107 @@ export default function ReceiptPage() {
     dateStyle: 'medium',
     timeStyle: 'short',
   });
+  const isCash = receipt.payment_method !== 'online';
+  const orderStatus = receipt.order_status
+    ? receipt.order_status.charAt(0).toUpperCase() + receipt.order_status.slice(1)
+    : null;
 
   return (
     <>
       <title>{`Invoice ${receipt.purchase_code} — Bookopedia`}</title>
       <section className="section">
-        <div className="container" style={{ maxWidth: '720px' }}>
-          <div className="counter" style={{ padding: '2rem', background: '#fff' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '1rem', borderBottom: '2px solid #1b1b1b', paddingBottom: '1rem' }}>
+        <div className="container receipt">
+          {location.state?.justPlaced && (
+            <div className="receipt__placed" role="status">
+              <p className="receipt__placed-title">Order placed. Thank you, {receipt.customer_name?.split(' ')[0]}.</p>
+              <p>
+                {isCash
+                  ? <>Have <strong className="num">{formatBDT(receipt.total_amount)}</strong> ready for the courier. </>
+                  : <>Your demo payment went through. </>}
+                You can follow this order from your dashboard.
+              </p>
+            </div>
+          )}
+          <div className="counter">
+            <div className="receipt__head">
               <div>
-                <p style={{ margin: 0, textTransform: 'uppercase', letterSpacing: '0.08em', fontSize: '0.8rem', fontWeight: 700 }}>
-                  Bookopedia Official Invoice Receipt
-                </p>
-                <h1 style={{ margin: '0.25rem 0 0', fontSize: '1.75rem' }} className="num">
-                  {receipt.purchase_code}
-                </h1>
+                <h1 className="receipt__title">Invoice</h1>
+                <p className="receipt__code num">{receipt.purchase_code}</p>
               </div>
-              <div style={{ textAlign: 'right' }}>
-                <p style={{ margin: 0 }}><strong>Date:</strong> {formattedDate}</p>
-                <p style={{ margin: '0.25rem 0 0' }}>
-                  <strong>Status:</strong>{' '}
-                  <span style={{ textTransform: 'uppercase', fontWeight: 700 }}>
-                    {receipt.payment_status === 'paid' ? 'PAID (ONLINE)' : 'CASH ON DELIVERY'}
-                  </span>
+              <div className="receipt__meta">
+                <p><strong>Ordered:</strong> {formattedDate}</p>
+                {orderStatus && <p><strong>Order status:</strong> {orderStatus}</p>}
+                <p>
+                  <strong>Payment:</strong>{' '}
+                  {isCash ? 'Due on delivery' : 'Paid (simulated)'}
                 </p>
               </div>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem', margin: '1.25rem 0', paddingBottom: '1rem', borderBottom: '1px solid rgba(0,0,0,0.12)' }}>
+            <div className="receipt__route">
+              <h2 className="receipt__label">Where your order is</h2>
+              <OrderFlags current={stageIndex(receipt.order_status)} compact label="Order progress" />
+            </div>
+
+            <div className="receipt__parties">
               <div>
-                <p style={{ margin: 0, fontSize: '0.85rem', opacity: 0.7 }}>Billed To (Customer Name)</p>
-                <p style={{ margin: '0.2rem 0 0', fontWeight: 700, fontSize: '1.1rem' }}>{receipt.customer_name}</p>
-                {receipt.customer_email && <p style={{ margin: '0.15rem 0 0', fontSize: '0.9rem' }}>{receipt.customer_email}</p>}
+                <p className="receipt__label">Billed to</p>
+                <p className="receipt__name">{receipt.customer_name}</p>
+                {receipt.customer_email && <p className="receipt__small">{receipt.customer_email}</p>}
+                {receipt.customer_phone && <p className="receipt__small num">{receipt.customer_phone}</p>}
               </div>
               <div>
-                <p style={{ margin: 0, fontSize: '0.85rem', opacity: 0.7 }}>Payment &amp; Delivery</p>
-                <p style={{ margin: '0.2rem 0 0' }}>
-                  Method: <strong>{receipt.payment_method === 'online' ? 'Online Payment' : 'Cash on Delivery'}</strong>
+                <p className="receipt__label">Payment and delivery</p>
+                <p className="receipt__small">
+                  <strong>{isCash ? 'Cash on delivery' : 'Card or bKash: simulated, no money moved'}</strong>
                 </p>
                 {receipt.transaction_id && (
-                  <p style={{ margin: '0.15rem 0 0', fontSize: '0.85rem' }} className="num">
-                    Txn ID: {receipt.transaction_id}
-                  </p>
+                  <p className="receipt__small num">Demo reference: {receipt.transaction_id}</p>
                 )}
                 {receipt.shipping_address && (
-                  <p style={{ margin: '0.2rem 0 0', fontSize: '0.9rem' }}>Address: {receipt.shipping_address}</p>
+                  <p className="receipt__small">Deliver to: {receipt.shipping_address}</p>
                 )}
               </div>
             </div>
 
-            <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: '1rem' }}>
+            <div className="receipt__scroll">
+            <table className="receipt__table">
               <thead>
-                <tr style={{ borderBottom: '2px solid #1b1b1b', textAlign: 'left' }}>
-                  <th style={{ padding: '0.6rem 0.25rem' }}>Book Title</th>
-                  <th style={{ padding: '0.6rem 0.25rem', textAlign: 'right' }}>Unit Price</th>
-                  <th style={{ padding: '0.6rem 0.25rem', textAlign: 'center' }}>Qty</th>
-                  <th style={{ padding: '0.6rem 0.25rem', textAlign: 'right' }}>Subtotal</th>
+                <tr>
+                  <th>Book</th>
+                  <th>Unit price</th>
+                  <th>Qty</th>
+                  <th>Subtotal</th>
                 </tr>
               </thead>
               <tbody>
                 {(receipt.items || []).map((item, idx) => (
-                  <tr key={idx} style={{ borderBottom: '1px solid rgba(0,0,0,0.1)' }}>
-                    <td style={{ padding: '0.65rem 0.25rem', fontWeight: 600 }}>{item.title}</td>
-                    <td style={{ padding: '0.65rem 0.25rem', textAlign: 'right' }} className="num">{formatBDT(item.unit_price)}</td>
-                    <td style={{ padding: '0.65rem 0.25rem', textAlign: 'center' }} className="num">{item.quantity}</td>
-                    <td style={{ padding: '0.65rem 0.25rem', textAlign: 'right' }} className="num">{formatBDT(item.subtotal)}</td>
+                  <tr key={idx}>
+                    <td>{item.title}</td>
+                    <td className="num">{formatBDT(item.unit_price)}</td>
+                    <td className="num">{item.quantity}</td>
+                    <td className="num">{formatBDT(item.subtotal)}</td>
                   </tr>
                 ))}
               </tbody>
               <tfoot>
                 <tr>
-                  <td colSpan={3} style={{ padding: '1rem 0.25rem 0.25rem', textAlign: 'right', fontWeight: 700, fontSize: '1.1rem' }}>
-                    Grand Total:
+                  <td colSpan={3} className="receipt__total-label">
+                    {isCash ? 'Total due on delivery' : 'Total paid (simulated)'}
                   </td>
-                  <td style={{ padding: '1rem 0.25rem 0.25rem', textAlign: 'right', fontWeight: 700, fontSize: '1.2rem' }} className="num">
-                    {formatBDT(receipt.total_amount)}
-                  </td>
+                  <td className="num">{formatBDT(receipt.total_amount)}</td>
                 </tr>
               </tfoot>
             </table>
+            </div>
 
-            <div style={{ marginTop: '2rem', display: 'flex', gap: '0.75rem', flexWrap: 'wrap', justifyContent: 'space-between' }}>
+            <div className="receipt__actions">
               <button type="button" className="btn btn--red" onClick={() => window.print()}>
-                Print / Save PDF Invoice
+                Print or save as PDF
               </button>
-              <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
-                <Link className="btn" to="/dashboard">View My Orders</Link>
-                <Link className="btn" to="/books">Continue Shopping</Link>
+              <div>
+                <Link className="btn" to="/dashboard">View my orders</Link>
+                <Link className="btn" to="/books">Continue shopping</Link>
               </div>
             </div>
           </div>

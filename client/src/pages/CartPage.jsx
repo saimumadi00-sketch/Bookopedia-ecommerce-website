@@ -1,17 +1,32 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { useAuth } from '../lib/auth.jsx';
 import { useCart } from '../lib/cart.jsx';
-import { formatBDT } from '../data/catalogue.js';
+import { formatBDT, formatISBN } from '../data/catalogue.js';
 
 export default function CartPage() {
-  const { user } = useAuth();
-  const { items, loading, subtotal, itemCount, updateItemQuantity, removeItem, clearCart } = useCart();
+  const { items, loading, loaded, error, refreshCart, subtotal, itemCount, updateItemQuantity, removeItem, clearCart } = useCart();
   const [errorMsg, setErrorMsg] = useState('');
   const [busyId, setBusyId] = useState(null);
+  // 'idle' → 'confirm' → back to 'idle', or 'cancelled' so focus returns to the Clear cart link
+  const [clearStep, setClearStep] = useState('idle');
+  const [clearing, setClearing] = useState(false);
   const navigate = useNavigate();
 
+  async function handleClear() {
+    setErrorMsg('');
+    setClearing(true);
+    try {
+      await clearCart();
+      setClearStep('idle');
+    } catch (err) {
+      setErrorMsg(err?.message || 'Could not clear your cart. Please try again.');
+    } finally {
+      setClearing(false);
+    }
+  }
+
   async function handleQtyChange(item, nextQty) {
+    if (nextQty < 1) return; // removing a book is the Delete button's job
     setErrorMsg('');
     const maxStock = Number(item.books?.stock_qty ?? 99);
     if (nextQty > maxStock) {
@@ -47,60 +62,69 @@ export default function CartPage() {
         <div className="container">
           <h1>Shopping Cart</h1>
           <p className="board__lede">
-            Profile cart for <strong>{user?.name || user?.email}</strong> · {itemCount} {itemCount === 1 ? 'book' : 'books'}
+            {loaded ? `${itemCount} ${itemCount === 1 ? 'book' : 'books'} in your cart` : 'Your saved cart'}
           </p>
 
           {errorMsg && <p className="form-alert form-alert--error" role="alert">{errorMsg}</p>}
 
-          {loading ? (
-            <p className="lane__status">Loading your cart…</p>
+          {loaded && error && items.length > 0 && (
+            <p className="form-alert form-alert--error" role="alert">
+              Couldn&apos;t refresh your cart, so it may be out of date.{' '}
+              <button type="button" className="link-paint link-paint--button" onClick={refreshCart} disabled={loading}>
+                Try again
+              </button>
+            </p>
+          )}
+
+          {!loaded ? (
+            <p className="lane__status" role="status">Loading your cart…</p>
+          ) : error && items.length === 0 ? (
+            <div className="counter cart-empty" role="alert">
+              <p>We couldn&apos;t load your cart. Check your connection and try again.</p>
+              <button type="button" className="btn btn--red" onClick={refreshCart} disabled={loading}>
+                {loading ? 'Trying again…' : 'Try again'}
+              </button>
+            </div>
           ) : items.length === 0 ? (
-            <div className="counter" style={{ padding: '2rem', marginTop: '1.5rem' }}>
-              <p>Your cart is currently empty.</p>
-              <p style={{ marginTop: '1rem' }}>
-                <Link className="btn btn--red" to="/books">Browse books</Link>
-              </p>
+            <div className="counter cart-empty">
+              <p>Your cart is empty.</p>
+              <Link className="btn btn--red" to="/books">Browse books</Link>
             </div>
           ) : (
-            <div className="counter" style={{ padding: '1.5rem', marginTop: '1.5rem' }}>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+            <div className="counter" aria-busy={loading}>
+              <div className="cart-lines">
                 {items.map((item) => {
                   const book = item.books;
                   const lineTotal = Number(book.price) * item.quantity;
                   const isBusy = busyId === item.cart_item_id;
 
                   return (
-                    <div
-                      key={item.cart_item_id}
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        flexWrap: 'wrap',
-                        gap: '1rem',
-                        paddingBottom: '1rem',
-                        borderBottom: '1px solid rgba(0,0,0,0.12)',
-                      }}
-                    >
-                      <div>
-                        <h3 style={{ margin: 0 }}>{book.title}</h3>
-                        <p style={{ margin: '0.25rem 0', opacity: 0.8 }}>
-                          by {book.author} · Unit price: <span className="num">{formatBDT(book.price)}</span>
+                    <div key={item.cart_item_id} className="cart-line">
+                      <div className="cart-line__meta">
+                        <h2 className="cart-line__title">{book.title}</h2>
+                        <p className="cart-line__by">by {book.author}</p>
+                        <p className="cart-line__edition num">
+                          {book.isbn && <>ISBN {formatISBN(book.isbn)} · </>}
+                          {book.published_year && <>{book.published_year} · </>}
+                          {formatBDT(book.price)} each
                         </p>
-                        <small style={{ opacity: 0.75 }}>{book.stock_qty} available in stock</small>
+                        <small className={`cart-line__stock num${book.stock_qty < 5 ? ' stock--low' : ''}`}>
+                          {book.stock_qty < 5 ? `Only ${book.stock_qty} left in stock` : `${book.stock_qty} in stock`}
+                        </small>
                       </div>
 
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+                      <div className="cart-line__controls">
+                        <div className="cart-line__qty">
                         <button
                           type="button"
                           className="btn btn--sm"
-                          disabled={isBusy}
+                          disabled={isBusy || item.quantity <= 1}
                           onClick={() => handleQtyChange(item, item.quantity - 1)}
                           aria-label={`Decrease quantity of ${book.title}`}
                         >
                           −
                         </button>
-                        <span className="num" style={{ minWidth: '1.75rem', textAlign: 'center', fontWeight: 700 }}>
+                        <span className="num cart-line__count">
                           {item.quantity}
                         </span>
                         <button
@@ -112,8 +136,9 @@ export default function CartPage() {
                         >
                           +
                         </button>
+                        </div>
 
-                        <strong className="num" style={{ minWidth: '6.5rem', textAlign: 'right' }}>
+                        <strong className="num cart-line__total">
                           {formatBDT(lineTotal)}
                         </strong>
 
@@ -131,25 +156,43 @@ export default function CartPage() {
                 })}
               </div>
 
-              <div
-                style={{
-                  marginTop: '1.5rem',
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  flexWrap: 'wrap',
-                  gap: '1rem',
-                }}
-              >
-                <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+              <div className="cart-foot">
+                <div className="cart-foot__actions">
                   <Link className="btn" to="/books">Continue shopping</Link>
-                  <button type="button" className="btn" onClick={clearCart}>
-                    Clear cart
-                  </button>
+                  {clearStep === 'confirm' ? (
+                    <span className="cart-clear" role="group" aria-label="Confirm clearing the cart">
+                      <span>{itemCount === 1 ? 'Remove this book?' : `Remove all ${itemCount} books?`}</span>
+                      <button
+                        type="button"
+                        className="link-paint link-paint--button link-paint--danger"
+                        onClick={handleClear}
+                        disabled={clearing}
+                      >
+                        {clearing ? 'Clearing…' : 'Yes, clear cart'}
+                      </button>
+                      <button
+                        type="button"
+                        className="link-paint link-paint--button"
+                        onClick={() => setClearStep('cancelled')}
+                        autoFocus
+                      >
+                        Keep them
+                      </button>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="link-paint link-paint--button"
+                      onClick={() => setClearStep('confirm')}
+                      autoFocus={clearStep === 'cancelled'}
+                    >
+                      Clear cart
+                    </button>
+                  )}
                 </div>
 
-                <div style={{ textAlign: 'right' }}>
-                  <p style={{ fontSize: '1.2rem', margin: '0 0 0.75rem' }}>
+                <div className="cart-foot__total">
+                  <p className="cart-foot__sum">
                     Subtotal: <strong className="num">{formatBDT(subtotal)}</strong>
                   </p>
                   <button

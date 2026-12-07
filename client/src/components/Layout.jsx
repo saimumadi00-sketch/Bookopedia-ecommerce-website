@@ -1,6 +1,6 @@
-import { useEffect } from 'react';
+import { Suspense, useEffect } from 'react';
 import { Link, Outlet, useLocation } from 'react-router';
-import { MotionConfig } from 'motion/react';
+import { LazyMotion, MotionConfig, domAnimation } from 'motion/react';
 import Bunting from './Bunting.jsx';
 import { useAuth } from '../lib/auth.jsx';
 import { useCart } from '../lib/cart.jsx';
@@ -54,6 +54,7 @@ export default function Layout() {
   }, [pathname, hash]);
 
   return (
+    <LazyMotion features={domAnimation} strict>
     <MotionConfig reducedMotion="user">
       <a className="skip-link" href="#main">Skip to content</a>
 
@@ -73,7 +74,15 @@ export default function Layout() {
       </header>
 
       <main id="main" tabIndex={-1}>
-        <Outlet />
+        <Suspense
+          fallback={
+            <section className="section">
+              <div className="container"><p className="lane__status" role="status">Loading…</p></div>
+            </section>
+          }
+        >
+          <Outlet />
+        </Suspense>
       </main>
 
       <footer className="site-footer">
@@ -86,5 +95,6 @@ export default function Layout() {
         </div>
       </footer>
     </MotionConfig>
+    </LazyMotion>
   );
 }

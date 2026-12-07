@@ -1,3 +1,4 @@
+import { lazy } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router';
 import Layout from './components/Layout.jsx';
 import { AuthProvider } from './lib/auth.jsx';
@@ -11,11 +12,13 @@ import ForgotPassword from './pages/ForgotPassword.jsx';
 import ResetPassword from './pages/ResetPassword.jsx';
 import NotFound from './pages/NotFound.jsx';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
-import UserDashboard from './pages/UserDashboard.jsx';
-import AdminDashboard from './pages/AdminDashboard.jsx';
 import CartPage from './pages/CartPage.jsx';
-import CheckoutPage from './pages/CheckoutPage.jsx';
-import ReceiptPage from './pages/ReceiptPage.jsx';
+
+// Signed-in pages load on demand, so browsing visitors don't download them (Suspense lives in Layout).
+const UserDashboard = lazy(() => import('./pages/UserDashboard.jsx'));
+const AdminDashboard = lazy(() => import('./pages/AdminDashboard.jsx'));
+const CheckoutPage = lazy(() => import('./pages/CheckoutPage.jsx'));
+const ReceiptPage = lazy(() => import('./pages/ReceiptPage.jsx'));
 
 export default function App() {
   return (

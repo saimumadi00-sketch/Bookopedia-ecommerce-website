@@ -1,34 +1,77 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useAuth } from '../lib/auth.jsx';
 import { useCart } from '../lib/cart.jsx';
 import { cartService } from '../lib/CartService.js';
 import { getPaymentStrategy } from '../lib/PaymentStrategy.js';
-import { formatBDT } from '../data/catalogue.js';
+import { formatBDT, formatISBN } from '../data/catalogue.js';
+
+// Same rule as process_checkout: digits with optional +, spaces or dashes, 8-20 characters.
+const PHONE_PATTERN = '\\+?[0-9][0-9 \\-]{6,18}[0-9]';
 
 export default function CheckoutPage() {
   const { user } = useAuth();
-  const { items, subtotal, refreshCart } = useCart();
+  const { items, subtotal, refreshCart, loaded, loading, error } = useCart();
   const navigate = useNavigate();
 
   const [shippingAddress, setShippingAddress] = useState('');
+  const [phone, setPhone] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('cash');
-  const [provider, setProvider] = useState('SSLCommerz Sandbox');
   const [accountNumber, setAccountNumber] = useState('');
   const [processing, setProcessing] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const errorRef = useRef(null);
 
-  if (items.length === 0) {
+  // Prefill the address and phone saved from the last order, without overwriting anything typed.
+  useEffect(() => {
+    let active = true;
+    cartService.fetchDeliveryDetails(user?.id).then((saved) => {
+      if (!active || !saved) return;
+      if (saved.default_address) setShippingAddress((cur) => cur || saved.default_address);
+      if (saved.phone) setPhone((cur) => cur || saved.phone);
+    });
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
+
+  // Move focus to a new error so keyboard and screen-reader users land on it.
+  useEffect(() => {
+    if (errorMsg) errorRef.current?.focus();
+  }, [errorMsg]);
+
+  if (!loaded || (error && items.length === 0)) {
     return (
       <>
         <title>Checkout — Bookopedia</title>
         <section className="section">
           <div className="container">
             <h1>Checkout</h1>
+            {!loaded ? (
+              <p className="lane__status" role="status">Loading your cart…</p>
+            ) : (
+              <div className="counter cart-empty" role="alert">
+                <p>We couldn&apos;t load your cart. Check your connection and try again.</p>
+                <button type="button" className="btn btn--red" onClick={refreshCart} disabled={loading}>
+                  {loading ? 'Trying again…' : 'Try again'}
+                </button>
+              </div>
+            )}
+          </div>
+        </section>
+      </>
+    );
+  }
+
+  if (items.length === 0) {
+    return (
+      <>
+        <title>Checkout — Bookopedia</title>
+        <section className="section">
+          <div className="container cart-empty">
+            <h1>Checkout</h1>
             <p className="board__lede">Your cart is empty. Add books before checking out.</p>
-            <p style={{ marginTop: '1rem' }}>
-              <Link className="btn btn--red" to="/books">Browse books</Link>
-            </p>
+            <Link className="btn btn--red" to="/books">Browse books</Link>
           </div>
         </section>
       </>
@@ -50,7 +93,7 @@ export default function CheckoutPage() {
       const strategy = getPaymentStrategy(paymentMethod);
       const paymentResult = await strategy.pay({
         amount: subtotal,
-        provider,
+        provider: 'Card or bKash (simulated)',
         accountNumber,
       });
 
@@ -59,10 +102,11 @@ export default function CheckoutPage() {
         paymentMethod: paymentResult.paymentMethod,
         shippingAddress: shippingAddress.trim(),
         transactionId: paymentResult.transactionId,
+        phone: phone.trim(),
       });
 
       await refreshCart();
-      navigate(`/receipt/${receipt.purchase_code}`, { state: { receipt } });
+      navigate(`/receipt/${receipt.purchase_code}`, { state: { receipt, justPlaced: true } });
     } catch (err) {
       setErrorMsg(err?.message || 'Checkout failed. Please try again.');
     } finally {
@@ -77,22 +121,13 @@ export default function CheckoutPage() {
         <div className="container">
           <h1>Checkout</h1>
           <p className="board__lede">
-            Ordering as <strong>{user?.name || user?.email}</strong> ({user?.email})
+            Ordering as <strong>{user?.name || user?.email}</strong>
+            {user?.name && <> · {user.email}</>}
           </p>
 
-          {errorMsg && <p className="form-alert form-alert--error" role="alert">{errorMsg}</p>}
-
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
-              gap: '2rem',
-              marginTop: '1.5rem',
-              alignItems: 'start',
-            }}
-          >
+          <div className="checkout">
             <form className="board__form" onSubmit={handlePlaceOrder}>
-              <h2>Delivery &amp; Payment</h2>
+              <h2>Delivery and payment</h2>
 
               <div className="field">
                 <label className="field__label" htmlFor="checkout-address">Delivery address</label>
@@ -103,14 +138,36 @@ export default function CheckoutPage() {
                   value={shippingAddress}
                   onChange={(e) => setShippingAddress(e.target.value)}
                   placeholder="House, Road, Area, City (e.g. Bashundhara R/A, Dhaka)"
+                  autoComplete="street-address"
                   required
                 />
               </div>
 
-              <fieldset style={{ border: '1px solid rgba(0,0,0,0.18)', padding: '1rem', borderRadius: '6px', marginBottom: '1rem' }}>
-                <legend style={{ fontWeight: 700, padding: '0 0.4rem' }}>Payment Option</legend>
+              <div className="field">
+                <label className="field__label" htmlFor="checkout-phone">Phone number</label>
+                <input
+                  id="checkout-phone"
+                  className="field__input"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="e.g. 01712 345678"
+                  pattern={PHONE_PATTERN}
+                  title="Digits only, with an optional + at the start, for example 01712 345678"
+                  aria-describedby="checkout-phone-hint"
+                  required
+                />
+                <small id="checkout-phone-hint" className="field__hint">
+                  The courier calls this number before delivery. We save it with your address for next time.
+                </small>
+              </div>
 
-                <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.65rem', cursor: 'pointer' }}>
+              <fieldset className="pay-options">
+                <legend>How will you pay?</legend>
+
+                <label className="pay-option">
                   <input
                     type="radio"
                     name="paymentMethod"
@@ -118,10 +175,10 @@ export default function CheckoutPage() {
                     checked={paymentMethod === 'cash'}
                     onChange={() => setPaymentMethod('cash')}
                   />
-                  <span><strong>Cash on Delivery (COD)</strong> — Pay in cash when books arrive</span>
+                  <span><strong>Cash on delivery</strong> — pay the courier when your books arrive</span>
                 </label>
 
-                <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer' }}>
+                <label className="pay-option">
                   <input
                     type="radio"
                     name="paymentMethod"
@@ -129,83 +186,74 @@ export default function CheckoutPage() {
                     checked={paymentMethod === 'online'}
                     onChange={() => setPaymentMethod('online')}
                   />
-                  <span><strong>Online Payment (Simulated Gateway)</strong> — Instant confirmation</span>
+                  <span><strong>Card or bKash (demo)</strong> — a simulated payment: no money moves</span>
                 </label>
 
                 {paymentMethod === 'online' && (
-                  <div style={{ marginTop: '1rem', paddingTop: '0.85rem', borderTop: '1px dashed rgba(0,0,0,0.2)' }}>
-                    <div className="field">
-                      <label className="field__label" htmlFor="sim-provider">Simulated Gateway</label>
-                      <select
-                        id="sim-provider"
-                        className="field__input"
-                        value={provider}
-                        onChange={(e) => setProvider(e.target.value)}
-                      >
-                        <option value="SSLCommerz Sandbox">SSLCommerz Sandbox</option>
-                        <option value="bKash Merchant Sim">bKash Merchant Sandbox</option>
-                        <option value="Nagad Checkout Sim">Nagad Checkout Sandbox</option>
-                        <option value="Visa / Mastercard Sim">Visa / Mastercard Sandbox</option>
-                      </select>
-                    </div>
-
+                  <div className="pay-gateway">
                     <div className="field">
                       <label className="field__label" htmlFor="sim-account">
-                        Test Card / Wallet Number
+                        Card or bKash number
                       </label>
                       <input
                         id="sim-account"
                         className="field__input"
                         type="text"
+                        inputMode="numeric"
+                        autoComplete="off"
                         value={accountNumber}
                         onChange={(e) => setAccountNumber(e.target.value)}
-                        placeholder="e.g. 01700000001 or 4111222233334444"
+                        placeholder="e.g. 01700000001"
+                        aria-describedby="sim-account-hint"
                         required={paymentMethod === 'online'}
                       />
-                      <small style={{ display: 'block', marginTop: '0.35rem', opacity: 0.75 }}>
-                        Simulated payment API — no real funds are charged. (Numbers ending in 0000 simulate a declined transaction.)
+                      <small id="sim-account-hint" className="field__hint">
+                        This is a course demo: use any number of 6 or more digits. Nothing is charged and the number is not stored.
                       </small>
                     </div>
                   </div>
                 )}
               </fieldset>
 
-              <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+              {errorMsg && (
+                <p className="form-alert form-alert--error" role="alert" tabIndex={-1} ref={errorRef}>
+                  {errorMsg}
+                </p>
+              )}
+
+              <div className="checkout__actions">
                 <button className="btn btn--red" type="submit" disabled={processing}>
                   {processing
                     ? paymentMethod === 'online'
-                      ? 'Contacting Payment API…'
-                      : 'Placing Order…'
-                    : `Confirm Order (${formatBDT(subtotal)})`}
+                      ? 'Processing payment…'
+                      : 'Placing your order…'
+                    : `Place order (${formatBDT(subtotal)})`}
                 </button>
                 <Link className="btn" to="/cart">Back to cart</Link>
               </div>
             </form>
 
-            <div className="counter" style={{ padding: '1.5rem' }}>
-              <h2 style={{ marginTop: 0 }}>Order Summary</h2>
-              <ul style={{ listStyle: 'none', padding: 0, margin: '1rem 0' }}>
+            <div className="counter">
+              <h2>Order summary</h2>
+              <ul className="summary-list">
                 {items.map((item) => (
-                  <li
-                    key={item.cart_item_id}
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      gap: '0.75rem',
-                      padding: '0.5rem 0',
-                      borderBottom: '1px solid rgba(0,0,0,0.08)',
-                    }}
-                  >
+                  <li key={item.cart_item_id}>
                     <span>
                       {item.books.title} <strong>× {item.quantity}</strong>
+                      {item.books.isbn && (
+                        <span className="summary-list__edition num">
+                          ISBN {formatISBN(item.books.isbn)}
+                          {item.books.published_year && ` · ${item.books.published_year}`}
+                        </span>
+                      )}
                     </span>
-                    <span className="num">{formatBDT(Number(item.books.price) * item.quantity)}</span>
+                    <span className="num summary-list__price">{formatBDT(Number(item.books.price) * item.quantity)}</span>
                   </li>
                 ))}
               </ul>
-              <p style={{ fontSize: '1.2rem', display: 'flex', justifyContent: 'space-between', marginBottom: 0 }}>
-                <strong>Total Payable</strong>
-                <strong className="num">{formatBDT(subtotal)}</strong>
+              <p className="summary-total">
+                <span>Total</span>
+                <span className="num">{formatBDT(subtotal)}</span>
               </p>
             </div>
           </div>

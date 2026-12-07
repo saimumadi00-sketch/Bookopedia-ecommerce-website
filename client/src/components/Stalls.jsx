@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { AnimatePresence, animate, motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, animate, m, useReducedMotion } from 'motion/react';
 import { stallFor } from '../data/catalogue.js';
 import BookItem from './BookItem.jsx';
 
@@ -70,7 +70,7 @@ export default function Stalls({ genres, books }) {
             lowered: { clipPath: BANNER.lowered, transition: { clipPath: { duration: 0.5, ease: EASE_OUT } } },
           };
           return (
-            <motion.button
+            <m.button
               key={g.slug}
               ref={(el) => (tabs.current[i] = el)}
               id={`stall-${g.slug}`}
@@ -91,11 +91,11 @@ export default function Stalls({ genres, books }) {
                 <span className="stall__bn" lang="bn">{s.bn}</span>
                 <span className="stall__name">{g.name}</span>
               </span>
-              <motion.span className="stall__banner" variants={banner} ref={(el) => (banners.current[g.slug] = el)}>
+              <m.span className="stall__banner" variants={banner} ref={(el) => (banners.current[g.slug] = el)}>
                 <span className="stall__blurb">{g.description}</span>
                 <span className="stall__count">{n} {n === 1 ? 'title' : 'titles'}</span>
-              </motion.span>
-            </motion.button>
+              </m.span>
+            </m.button>
           );
         })}
       </div>
@@ -112,7 +112,7 @@ export default function Stalls({ genres, books }) {
           <Link className="link-paint" to={`/books?genre=${active}`}>All {genre.name.toLowerCase()} books</Link>
         </div>
         <AnimatePresence mode="wait" initial={false}>
-          <motion.ul
+          <m.ul
             className="counter__list"
             key={active}
             variants={reduce ? undefined : counterList}
@@ -121,11 +121,11 @@ export default function Stalls({ genres, books }) {
             exit="out"
           >
             {shelf.map((b) => (
-              <motion.li className="item" key={b.isbn} variants={reduce ? undefined : counterItem}>
+              <m.li className="item" key={b.isbn} variants={reduce ? undefined : counterItem}>
                 <BookItem book={b} />
-              </motion.li>
+              </m.li>
             ))}
-          </motion.ul>
+          </m.ul>
         </AnimatePresence>
       </div>
     </div>

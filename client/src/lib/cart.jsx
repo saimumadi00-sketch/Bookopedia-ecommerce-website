@@ -8,6 +8,9 @@ export function CartProvider({ children }) {
   const { user, ready } = useAuth();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  // which user's cart has finished its first fetch: until it matches, "empty" means "not loaded yet"
+  const [loadedFor, setLoadedFor] = useState(null);
 
   const refreshCart = useCallback(async () => {
     if (!user?.id) {
@@ -18,10 +21,13 @@ export function CartProvider({ children }) {
     try {
       const rows = await cartService.fetchCart(user.id);
       setItems(rows);
+      setError('');
     } catch (err) {
       console.error('Failed to load cart:', err);
+      setError(err?.message || 'Could not load your cart.');
     } finally {
       setLoading(false);
+      setLoadedFor(user.id);
     }
   }, [user?.id]);
 
@@ -74,17 +80,24 @@ export function CartProvider({ children }) {
     [items]
   );
 
-  const value = {
-    items,
-    loading,
-    itemCount,
-    subtotal,
-    refreshCart,
-    addItem,
-    updateItemQuantity,
-    removeItem,
-    clearCart,
-  };
+  const loaded = Boolean(user?.id) && loadedFor === user.id;
+  // stable object: consumers (header count, pages) re-render only when cart state actually changes
+  const value = useMemo(
+    () => ({
+      items,
+      loading,
+      loaded,
+      error,
+      itemCount,
+      subtotal,
+      refreshCart,
+      addItem,
+      updateItemQuantity,
+      removeItem,
+      clearCart,
+    }),
+    [items, loading, loaded, error, itemCount, subtotal, refreshCart, addItem, updateItemQuantity, removeItem, clearCart]
+  );
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }
