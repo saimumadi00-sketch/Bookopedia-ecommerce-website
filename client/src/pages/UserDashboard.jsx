@@ -5,6 +5,64 @@ import { useCart } from '../lib/cart.jsx';
 import { cartService } from '../lib/CartService.js';
 import { supabase } from '../lib/supabase.js';
 import { formatBDT } from '../data/catalogue.js';
+import { isOpen, statusLabel } from '../lib/orders.js';
+
+const ORDER_TABS = [
+  { key: 'all', label: 'All orders', test: () => true },
+  { key: 'open', label: 'Open', test: isOpen },
+  { key: 'delivered', label: 'Delivered', test: (o) => !isOpen(o) },
+];
+
+const shortDate = (iso) => new Date(iso).toLocaleDateString('en-BD', { dateStyle: 'medium' });
+
+function OrderCard({ order }) {
+  const { addItem } = useCart();
+  const [note, setNote] = useState('');
+  const items = order.order_items || [];
+
+  async function buyAgain() {
+    setNote('Adding…');
+    try {
+      for (const it of items) await addItem(it.book_id, it.quantity);
+      setNote('Added to your cart.');
+    } catch (err) {
+      setNote(err?.message || 'Could not add these books.');
+    }
+  }
+
+  return (
+    <li className="acct-order">
+      <dl className="acct-order__strip">
+        <div><dt>Order placed</dt><dd>{shortDate(order.created_at)}</dd></div>
+        <div><dt>Total</dt><dd className="num">{formatBDT(order.total_amount)}</dd></div>
+        <div><dt>Payment</dt><dd>{order.payment_method === 'online' ? 'Card (simulated)' : 'Cash on delivery'}</dd></div>
+        <div className="acct-order__code"><dt>Order #</dt><dd className="num">{order.purchase_code}</dd></div>
+      </dl>
+      <div className="acct-order__body">
+        <div>
+          <p className={`acct-order__status${isOpen(order) ? '' : ' acct-order__status--done'}`}>
+            {statusLabel(order.order_status)}
+          </p>
+          <ul className="acct-order__items">
+            {items.length === 0 && <li>Line items unavailable</li>}
+            {items.map((it) => (
+              <li key={it.order_item_id}>
+                {it.book_title} <span className="num">×{it.quantity}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="acct-order__actions">
+          <Link className="btn btn--sm btn--red" to={`/receipt/${order.purchase_code}`}>Track &amp; receipt</Link>
+          {items.length > 0 && (
+            <button className="btn btn--sm" type="button" onClick={buyAgain}>Buy again</button>
+          )}
+          <p className="acct-order__note" role="status">{note}</p>
+        </div>
+      </div>
+    </li>
+  );
+}
 
 export default function UserDashboard() {
   const { user, role, logout } = useAuth();
@@ -17,6 +75,8 @@ export default function UserDashboard() {
 
   const [orders, setOrders] = useState([]);
   const [ordersLoading, setOrdersLoading] = useState(true);
+  const [ordersError, setOrdersError] = useState('');
+  const [tab, setTab] = useState('all');
 
   useEffect(() => {
     if (user?.name && !fullName) {
@@ -30,7 +90,7 @@ export default function UserDashboard() {
     cartService
       .fetchOrders(user.id)
       .then((rows) => setOrders(rows))
-      .catch((err) => console.error('Failed to load orders:', err))
+      .catch((err) => setOrdersError(err?.message || 'Could not load your orders.'))
       .finally(() => setOrdersLoading(false));
   }, [user?.id]);
 
@@ -73,94 +133,120 @@ export default function UserDashboard() {
     }
   }
 
+  const openCount = orders.filter(isOpen).length;
+  const shown = orders.filter(ORDER_TABS.find((t) => t.key === tab).test);
+  const firstName = (user?.name || '').split(' ')[0];
+
+  const tiles = [
+    { to: '#orders', title: 'Your orders', text: ordersLoading ? 'Track, view receipts or buy again' : `${orders.length} placed · ${openCount} on the way` },
+    { to: '#security', title: 'Login & security', text: 'Change your name or password' },
+    { to: '/cart', title: 'Your cart', text: itemCount ? `${itemCount} ${itemCount === 1 ? 'book' : 'books'} · ${formatBDT(subtotal)}` : 'Your cart is empty' },
+    { to: '/books', title: 'Browse the stalls', text: 'Find your next book by genre, author or ISBN' },
+    ...(role === 'admin' ? [{ to: '/admin', title: 'Store admin', text: 'Orders, stock and the catalogue', admin: true }] : []),
+  ];
+
   return (
     <>
-      <title>My Dashboard — Bookopedia</title>
+      <title>Your Account — Bookopedia</title>
       <section className="section">
-        <div className="container">
-          <h1>Account Dashboard</h1>
-          <p className="board__lede">
-            Signed in as <strong>{user?.email}</strong> · Role: <strong>{role}</strong>
-          </p>
-
-          {role === 'admin' && (
-            <p style={{ marginTop: '1rem' }}>
-              <Link className="btn btn--red" to="/admin">Open Admin Dashboard</Link>
+        <div className="container acct">
+          <header className="acct__head">
+            <h1>{firstName ? `Hello, ${firstName}` : 'Your account'}</h1>
+            <p className="board__lede">
+              Signed in as <strong>{user?.email}</strong>{role === 'admin' ? ' · Admin' : ''}
             </p>
-          )}
+          </header>
 
-          {statusMsg && <p className="form-alert form-alert--ok" role="status">{statusMsg}</p>}
-          {errorMsg && <p className="form-alert form-alert--error" role="alert">{errorMsg}</p>}
-
-          <form className="board__form" onSubmit={handleProfileSave} style={{ maxWidth: '460px' }}>
-            <div className="field">
-              <label className="field__label" htmlFor="dash-name">Full name</label>
-              <input
-                id="dash-name"
-                className="field__input"
-                type="text"
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-              />
-            </div>
-
-            <div className="field">
-              <label className="field__label" htmlFor="dash-password">New password (optional)</label>
-              <input
-                id="dash-password"
-                className="field__input"
-                type="password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="Leave blank to keep current"
-              />
-            </div>
-
-            <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
-              <button className="btn btn--red" type="submit" disabled={saving}>
-                {saving ? 'Saving…' : 'Save changes'}
-              </button>
-              <button className="btn" type="button" onClick={logout}>
-                Sign out
-              </button>
-            </div>
-          </form>
-
-          <h2 style={{ marginTop: '2.5rem' }}>Active Cart</h2>
-          <p className="board__lede">
-            You currently have <strong>{itemCount}</strong> {itemCount === 1 ? 'book' : 'books'} in your cart
-            {itemCount > 0 ? ` (${formatBDT(subtotal)})` : ''}.{' '}
-            <Link className="link-paint" to="/cart">Open Cart</Link>
-          </p>
-
-          <h2 style={{ marginTop: '2.5rem' }}>Order History &amp; Invoices</h2>
-          {ordersLoading ? (
-            <p className="lane__status">Loading your orders…</p>
-          ) : orders.length === 0 ? (
-            <p className="board__lede">No orders placed yet. <Link className="link-paint" to="/books">Browse books</Link></p>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginTop: '1rem' }}>
-              {orders.map((order) => (
-                <div key={order.order_id} className="counter" style={{ padding: '1.25rem' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
-                    <div>
-                      <strong className="num">{order.purchase_code}</strong> ·{' '}
-                      <span>{new Date(order.created_at).toLocaleDateString('en-BD', { dateStyle: 'medium' })}</span>
-                      <p style={{ margin: '0.35rem 0 0', fontSize: '0.92rem' }}>
-                        Books: {(order.order_items || []).map((i) => `${i.book_title} (×${i.quantity})`).join(', ')}
-                      </p>
-                      <p style={{ margin: '0.2rem 0 0', fontSize: '0.85rem', opacity: 0.75 }}>
-                        Payment: {order.payment_method === 'online' ? 'Online (Paid)' : 'Cash on Delivery'} · Total: <strong className="num">{formatBDT(order.total_amount)}</strong>
-                      </p>
-                    </div>
-                    <Link className="btn btn--sm btn--red" to={`/receipt/${order.purchase_code}`}>
-                      View Receipt
+          <nav aria-label="Account sections">
+            <ul className="acct-tiles">
+              {tiles.map((t) => (
+                <li key={t.title}>
+                  {t.to.startsWith('#') ? (
+                    <a className={`acct-tile${t.admin ? ' acct-tile--admin' : ''}`} href={t.to}>
+                      <span className="acct-tile__title">{t.title}</span>
+                      <span className="acct-tile__text">{t.text}</span>
+                    </a>
+                  ) : (
+                    <Link className={`acct-tile${t.admin ? ' acct-tile--admin' : ''}`} to={t.to}>
+                      <span className="acct-tile__title">{t.title}</span>
+                      <span className="acct-tile__text">{t.text}</span>
                     </Link>
-                  </div>
-                </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </nav>
+
+          <section id="orders" className="acct__section" aria-labelledby="orders-title">
+            <h2 id="orders-title" className="acct__title">Your orders</h2>
+            <div className="seg" role="group" aria-label="Filter orders">
+              {ORDER_TABS.map((t) => (
+                <button key={t.key} type="button" className="seg__btn" aria-pressed={tab === t.key} onClick={() => setTab(t.key)}>
+                  {t.label} <span className="num">({orders.filter(t.test).length})</span>
+                </button>
               ))}
             </div>
-          )}
+            {ordersError && <p className="form-alert form-alert--error" role="alert">{ordersError}</p>}
+            {ordersLoading ? (
+              <p className="lane__status">Loading your orders…</p>
+            ) : shown.length === 0 ? (
+              <p className="board__lede">
+                {orders.length === 0 ? 'No orders placed yet. ' : 'No orders here. '}
+                <Link className="link-paint" to="/books">Browse books</Link>
+              </p>
+            ) : (
+              <ul className="acct-orders">
+                {shown.map((order) => <OrderCard key={order.order_id} order={order} />)}
+              </ul>
+            )}
+          </section>
+
+          <section id="security" className="acct__section" aria-labelledby="security-title">
+            <h2 id="security-title" className="acct__title">Login &amp; security</h2>
+            {statusMsg && <p className="form-alert form-alert--ok" role="status">{statusMsg}</p>}
+            {errorMsg && <p className="form-alert form-alert--error" role="alert">{errorMsg}</p>}
+
+            <form className="board__form acct__form" onSubmit={handleProfileSave}>
+              <div className="field">
+                <label className="field__label" htmlFor="dash-email">Email</label>
+                <input id="dash-email" className="field__input" type="email" value={user?.email || ''} readOnly />
+              </div>
+
+              <div className="field">
+                <label className="field__label" htmlFor="dash-name">Full name</label>
+                <input
+                  id="dash-name"
+                  className="field__input"
+                  type="text"
+                  autoComplete="name"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                />
+              </div>
+
+              <div className="field">
+                <label className="field__label" htmlFor="dash-password">New password (optional)</label>
+                <input
+                  id="dash-password"
+                  className="field__input"
+                  type="password"
+                  autoComplete="new-password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Leave blank to keep current"
+                />
+              </div>
+
+              <div className="acct__form-actions">
+                <button className="btn btn--red" type="submit" disabled={saving}>
+                  {saving ? 'Saving…' : 'Save changes'}
+                </button>
+                <button className="btn" type="button" onClick={logout}>
+                  Sign out
+                </button>
+              </div>
+            </form>
+          </section>
         </div>
       </section>
     </>

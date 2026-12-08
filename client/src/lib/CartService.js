@@ -168,6 +168,12 @@ class CartService {
     if (error) throw new Error(error.message);
     return data || [];
   }
+
+  // Admin only; the database function checks the role (migration 20261208000000).
+  async setOrderStatus(orderId, status) {
+    const { error } = await supabase.rpc('admin_set_order_status', { p_order_id: orderId, p_status: status });
+    if (error) throw new Error(error.message);
+  }
 }
 
 export const cartService = CartService.getInstance();
