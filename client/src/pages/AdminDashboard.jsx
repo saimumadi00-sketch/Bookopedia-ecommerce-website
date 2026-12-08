@@ -3,6 +3,10 @@ import { Link } from 'react-router';
 import { supabase } from '../lib/supabase.js';
 import { cartService } from '../lib/CartService.js';
 import { formatBDT } from '../data/catalogue.js';
+import { ORDER_FLOW, isLowStock, nextStatus, normalStatus, salesSummary, statusLabel } from '../lib/orders.js';
+
+const STATUS_TABS = ['all', ...ORDER_FLOW];
+const ACTION = { processing: 'Start packing', shipped: 'Mark shipped', delivered: 'Mark delivered' };
 
 export default function AdminDashboard() {
   const [books, setBooks] = useState([]);
@@ -14,6 +18,11 @@ export default function AdminDashboard() {
   const [orders, setOrders] = useState([]);
   const [ordersLoading, setOrdersLoading] = useState(true);
   const [ordersError, setOrdersError] = useState('');
+  const [statusTab, setStatusTab] = useState('all');
+  const [busyOrder, setBusyOrder] = useState(null);
+
+  const [query, setQuery] = useState('');
+  const [lowOnly, setLowOnly] = useState(false);
 
   const [title, setTitle] = useState('');
   const [author, setAuthor] = useState('');
@@ -59,7 +68,7 @@ export default function AdminDashboard() {
       const rows = await cartService.fetchAllOrders();
       setOrders(rows);
     } catch (err) {
-      setOrdersError(err?.message || 'Could not load purchase history.');
+      setOrdersError(err?.message || 'Could not load orders.');
     } finally {
       setOrdersLoading(false);
     }
@@ -70,6 +79,23 @@ export default function AdminDashboard() {
     loadBooks();
     loadOrders();
   }, []);
+
+  async function handleAdvance(order) {
+    const next = nextStatus(order.order_status);
+    if (!next) return;
+    setBusyOrder(order.order_id);
+    setOrdersError('');
+    setNoticeMsg('');
+    try {
+      await cartService.setOrderStatus(order.order_id, next);
+      setNoticeMsg(`${order.purchase_code} is now ${statusLabel(next)}.`);
+      await loadOrders();
+    } catch (err) {
+      setOrdersError(err?.message || 'Could not change the order status.');
+    } finally {
+      setBusyOrder(null);
+    }
+  }
 
   async function handleAddBook(e) {
     e.preventDefault();
@@ -136,128 +162,208 @@ export default function AdminDashboard() {
     }
   }
 
-  const lowStockBooks = books.filter(
-    (b) => Number(b.stock_qty) <= Number(b.low_stock_threshold ?? 5)
+  const kpi = salesSummary(orders, books);
+  const shownOrders = statusTab === 'all' ? orders : orders.filter((o) => normalStatus(o.order_status) === statusTab);
+  const q = query.trim().toLowerCase();
+  const shownBooks = books.filter(
+    (b) => (!lowOnly || isLowStock(b)) && (!q || `${b.title} ${b.author} ${b.isbn}`.toLowerCase().includes(q))
   );
 
-  const totalRevenue = orders.reduce((sum, ord) => sum + Number(ord.total_amount || 0), 0);
+  const tiles = [
+    { label: 'Revenue', value: formatBDT(kpi.revenue), note: 'all orders' },
+    { label: 'Orders', value: kpi.orders, note: 'placed in total' },
+    { label: 'Open orders', value: kpi.open, note: 'not yet delivered', go: () => setStatusTab('confirmed'), href: '#orders' },
+    { label: 'Low stock', value: kpi.lowStock, note: 'titles at or under threshold', go: () => setLowOnly(true), href: '#inventory', alert: kpi.lowStock > 0 },
+  ];
 
   return (
     <>
-      <title>Admin Dashboard — Bookopedia</title>
+      <title>Store Admin — Bookopedia</title>
       <section className="section">
-        <div className="container">
-          <h1>Admin Dashboard</h1>
-          <p className="board__lede">
-            Manage inventory, stock counts, low-stock alerts, and customer purchase history.
-          </p>
+        <div className="container acct">
+          <header className="acct__head">
+            <h1>Store admin</h1>
+            <p className="board__lede">Orders to send, stock to watch and the catalogue, on one page.</p>
+          </header>
 
           {errorMsg && <p className="form-alert form-alert--error" role="alert">{errorMsg}</p>}
           {noticeMsg && <p className="form-alert form-alert--ok" role="status">{noticeMsg}</p>}
 
-          <h2 className="dashboard__subheading">Sales Overview</h2>
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-              gap: '1rem',
-              marginBottom: '1.5rem',
-            }}
-          >
-            <div className="counter" style={{ padding: '1rem 1.25rem' }}>
-              <div style={{ fontSize: '0.85rem', opacity: 0.75 }}>Total Orders</div>
-              <strong className="num" style={{ fontSize: '1.5rem' }}>{orders.length}</strong>
-            </div>
-            <div className="counter" style={{ padding: '1rem 1.25rem' }}>
-              <div style={{ fontSize: '0.85rem', opacity: 0.75 }}>Total Revenue</div>
-              <strong className="num" style={{ fontSize: '1.5rem' }}>{formatBDT(totalRevenue)}</strong>
-            </div>
-          </div>
+          <ul className="kpis" aria-label="Store at a glance">
+            {tiles.map((t) => {
+              const body = (
+                <>
+                  <span className="kpi__label">{t.label}</span>
+                  <strong className="kpi__value num">{ordersLoading || loading ? '…' : t.value}</strong>
+                  <span className="kpi__note">{t.note}</span>
+                </>
+              );
+              return (
+                <li key={t.label} className={`kpi${t.alert ? ' kpi--alert' : ''}`}>
+                  {t.go ? <a className="kpi__link" href={t.href} onClick={t.go}>{body}</a> : body}
+                </li>
+              );
+            })}
+          </ul>
 
-          <h2 className="dashboard__subheading">Purchase History ({orders.length})</h2>
-          {ordersError && <p className="form-alert form-alert--error" role="alert">{ordersError}</p>}
-          {ordersLoading ? (
-            <p className="board__lede">Loading purchase history…</p>
-          ) : orders.length === 0 ? (
-            <p className="board__lede">No purchases have been made yet.</p>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem', marginBottom: '2rem' }}>
-              {orders.map((order) => (
-                <div key={order.order_id} className="counter" style={{ padding: '1.15rem 1.25rem' }}>
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      flexWrap: 'wrap',
-                      gap: '0.75rem',
-                    }}
-                  >
-                    <div>
-                      <div>
-                        <strong className="num">{order.purchase_code}</strong> ·{' '}
-                        <strong>{order.customer_name}</strong>
-                        {order.customer_email ? ` (${order.customer_email})` : ''}
-                      </div>
-                      <p style={{ margin: '0.3rem 0 0', fontSize: '0.92rem' }}>
-                        Books:{' '}
-                        {(order.order_items || []).length > 0
-                          ? order.order_items
-                              .map((it) => `${it.book_title} ×${it.quantity} (${formatBDT(it.subtotal)})`)
-                              .join(', ')
-                          : 'Line items unavailable'}
-                      </p>
-                      <p style={{ margin: '0.2rem 0 0', fontSize: '0.86rem', opacity: 0.8 }}>
-                        {new Date(order.created_at).toLocaleString('en-BD', {
-                          dateStyle: 'medium',
-                          timeStyle: 'short',
-                        })}{' '}
-                        · Payment:{' '}
-                        <strong>
-                          {order.payment_method === 'online'
-                            ? `Online (${order.payment_status})`
-                            : `Cash on Delivery (${order.payment_status})`}
-                        </strong>{' '}
-                        · Total: <strong className="num">{formatBDT(order.total_amount)}</strong>
-                      </p>
-                    </div>
-
-                    <Link className="btn btn--sm" to={`/receipt/${order.purchase_code}`}>
-                      View Receipt
-                    </Link>
-                  </div>
-                </div>
+          <section id="orders" className="acct__section" aria-labelledby="orders-title">
+            <h2 id="orders-title" className="acct__title">Manage orders</h2>
+            <div className="seg" role="group" aria-label="Filter orders by status">
+              {STATUS_TABS.map((s) => (
+                <button key={s} type="button" className="seg__btn" aria-pressed={statusTab === s} onClick={() => setStatusTab(s)}>
+                  {s === 'all' ? 'All' : statusLabel(s)}{' '}
+                  <span className="num">({s === 'all' ? orders.length : orders.filter((o) => normalStatus(o.order_status) === s).length})</span>
+                </button>
               ))}
             </div>
-          )}
+            {ordersError && <p className="form-alert form-alert--error" role="alert">{ordersError}</p>}
+            {ordersLoading ? (
+              <p className="lane__status">Loading orders…</p>
+            ) : shownOrders.length === 0 ? (
+              <p className="board__lede">No orders with this status.</p>
+            ) : (
+              <div className="table-scroll" tabIndex={0} aria-label="Orders table, scrolls sideways">
+                <table className="admin-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Order</th>
+                      <th scope="col">Customer</th>
+                      <th scope="col">Books</th>
+                      <th scope="col" className="admin-table__num">Total</th>
+                      <th scope="col">Payment</th>
+                      <th scope="col">Status</th>
+                      <th scope="col"><span className="visually-hidden">Actions</span></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {shownOrders.map((o) => {
+                      const next = nextStatus(o.order_status);
+                      return (
+                        <tr key={o.order_id}>
+                          <td>
+                            <Link className="link-paint num" to={`/receipt/${o.purchase_code}`}>{o.purchase_code}</Link>
+                            <div className="admin-table__sub">
+                              {new Date(o.created_at).toLocaleString('en-BD', { dateStyle: 'medium', timeStyle: 'short' })}
+                            </div>
+                          </td>
+                          <td>
+                            {o.customer_name}
+                            {o.customer_email && <div className="admin-table__sub">{o.customer_email}</div>}
+                          </td>
+                          <td>{(o.order_items || []).map((it) => `${it.book_title} ×${it.quantity}`).join(', ') || '—'}</td>
+                          <td className="admin-table__num num">{formatBDT(o.total_amount)}</td>
+                          <td>
+                            {o.payment_method === 'online' ? 'Card' : 'COD'}
+                            <div className="admin-table__sub">{o.payment_status}</div>
+                          </td>
+                          <td><span className={`pill pill--${normalStatus(o.order_status)}`}>{statusLabel(o.order_status)}</span></td>
+                          <td>
+                            {next && (
+                              <button
+                                className="btn btn--sm"
+                                type="button"
+                                disabled={busyOrder === o.order_id}
+                                onClick={() => handleAdvance(o)}
+                              >
+                                {busyOrder === o.order_id ? 'Saving…' : ACTION[next]}
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
 
-          <h2 className="dashboard__subheading">Add Book</h2>
-          <form className="dashboard__form" onSubmit={handleAddBook}>
-            <div className="dashboard__grid">
+          <section id="inventory" className="acct__section" aria-labelledby="inventory-title">
+            <h2 id="inventory-title" className="acct__title">Inventory</h2>
+            <div className="admin-filter">
+              <div className="field">
+                <label className="field__label" htmlFor="inv-search">Search title, author or ISBN</label>
+                <input
+                  id="inv-search"
+                  className="field__input"
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+              </div>
+              <label className="admin-filter__check">
+                <input type="checkbox" checked={lowOnly} onChange={(e) => setLowOnly(e.target.checked)} /> Low stock only
+              </label>
+            </div>
+            {loading ? (
+              <p className="lane__status">Loading books…</p>
+            ) : shownBooks.length === 0 ? (
+              <p className="board__lede">No books match.</p>
+            ) : (
+              <div className="table-scroll" tabIndex={0} aria-label="Inventory table, scrolls sideways">
+                <table className="admin-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Title</th>
+                      <th scope="col">ISBN</th>
+                      <th scope="col" className="admin-table__num">Price</th>
+                      <th scope="col" className="admin-table__num">Stock</th>
+                      <th scope="col"><span className="visually-hidden">Adjust stock</span></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {shownBooks.map((b) => (
+                      <tr key={b.book_id}>
+                        <td>
+                          {b.title}
+                          <div className="admin-table__sub">{b.author}</div>
+                        </td>
+                        <td className="num">{b.isbn}</td>
+                        <td className="admin-table__num num">{formatBDT(b.price)}</td>
+                        <td className="admin-table__num">
+                          <span className="num">{b.stock_qty}</span>
+                          {isLowStock(b) && <span className="pill pill--low">Low</span>}
+                        </td>
+                        <td>
+                          <div className="admin-table__stepper">
+                            <button
+                              className="btn btn--sm"
+                              type="button"
+                              aria-label={`Remove one from stock of ${b.title}`}
+                              disabled={Number(b.stock_qty) <= 0}
+                              onClick={() => handleStockUpdate(b.book_id, Number(b.stock_qty) - 1)}
+                            >
+                              −
+                            </button>
+                            <button
+                              className="btn btn--sm"
+                              type="button"
+                              aria-label={`Add one to stock of ${b.title}`}
+                              onClick={() => handleStockUpdate(b.book_id, Number(b.stock_qty) + 1)}
+                            >
+                              +
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          <details className="acct__section admin-add">
+            <summary className="acct__title">Add a book</summary>
+            <form className="admin-add__form" onSubmit={handleAddBook}>
               <div className="field">
                 <label className="field__label" htmlFor="book-title">Book title</label>
-                <input
-                  id="book-title"
-                  className="field__input"
-                  type="text"
-                  placeholder="Book title"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  required
-                />
+                <input id="book-title" className="field__input" type="text" value={title} onChange={(e) => setTitle(e.target.value)} required />
               </div>
 
               <div className="field">
                 <label className="field__label" htmlFor="book-author">Author</label>
-                <input
-                  id="book-author"
-                  className="field__input"
-                  type="text"
-                  placeholder="Author"
-                  value={author}
-                  onChange={(e) => setAuthor(e.target.value)}
-                  required
-                />
+                <input id="book-author" className="field__input" type="text" value={author} onChange={(e) => setAuthor(e.target.value)} required />
               </div>
 
               <div className="field">
@@ -266,6 +372,7 @@ export default function AdminDashboard() {
                   id="book-isbn"
                   className="field__input"
                   type="text"
+                  inputMode="numeric"
                   placeholder="e.g. 9780132350884"
                   value={isbn}
                   onChange={(e) => setIsbn(e.target.value)}
@@ -285,7 +392,7 @@ export default function AdminDashboard() {
                   >
                     {categories.map((c) => (
                       <option key={c.category_id} value={c.category_id}>
-                        {c.category_name} (#{c.category_id})
+                        {c.category_name}
                       </option>
                     ))}
                   </select>
@@ -304,97 +411,26 @@ export default function AdminDashboard() {
 
               <div className="field">
                 <label className="field__label" htmlFor="book-price">Price (BDT)</label>
-                <input
-                  id="book-price"
-                  className="field__input"
-                  type="number"
-                  step="0.01"
-                  placeholder="Price"
-                  value={price}
-                  onChange={(e) => setPrice(e.target.value)}
-                  required
-                />
+                <input id="book-price" className="field__input" type="number" step="0.01" min="0" value={price} onChange={(e) => setPrice(e.target.value)} required />
               </div>
 
               <div className="field">
-                <label className="field__label" htmlFor="book-stock">Stock qty</label>
-                <input
-                  id="book-stock"
-                  className="field__input"
-                  type="number"
-                  placeholder="Stock qty"
-                  value={stockQty}
-                  onChange={(e) => setStockQty(e.target.value)}
-                />
+                <label className="field__label" htmlFor="book-stock">Stock</label>
+                <input id="book-stock" className="field__input" type="number" min="0" value={stockQty} onChange={(e) => setStockQty(e.target.value)} />
               </div>
 
               <div className="field">
-                <label className="field__label" htmlFor="book-threshold">Low stock threshold</label>
-                <input
-                  id="book-threshold"
-                  className="field__input"
-                  type="number"
-                  placeholder="Low stock threshold"
-                  value={lowStockThreshold}
-                  onChange={(e) => setLowStockThreshold(e.target.value)}
-                />
+                <label className="field__label" htmlFor="book-threshold">Low-stock threshold</label>
+                <input id="book-threshold" className="field__input" type="number" min="0" value={lowStockThreshold} onChange={(e) => setLowStockThreshold(e.target.value)} />
               </div>
-            </div>
 
-            <div className="dashboard__actions">
-              <button className="btn btn--red" type="submit" disabled={submitting}>
-                {submitting ? 'Adding…' : 'Add book'}
-              </button>
-            </div>
-          </form>
-
-          <h2 className="dashboard__subheading">Low-Stock Alerts ({lowStockBooks.length})</h2>
-          {lowStockBooks.length === 0 ? (
-            <p className="board__lede">All books are above their low-stock threshold.</p>
-          ) : (
-            <ul className="dashboard__list">
-              {lowStockBooks.map((b) => (
-                <li className="dashboard__row" key={b.book_id}>
-                  <div>
-                    <strong>{b.title}</strong> ({b.author}) — Stock: {b.stock_qty} (Threshold:{' '}
-                    {b.low_stock_threshold ?? 5})
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-
-          <h2 className="dashboard__subheading">Catalogue Inventory</h2>
-          {loading ? (
-            <p className="board__lede">Loading books…</p>
-          ) : (
-            <ul className="dashboard__list">
-              {books.map((b) => (
-                <li className="dashboard__row" key={b.book_id}>
-                  <div>
-                    <strong>{b.title}</strong> — {b.author} ({formatBDT(b.price)}) · ISBN: {b.isbn} · Stock:{' '}
-                    {b.stock_qty}
-                  </div>
-                  <div className="dashboard__row-actions">
-                    <button
-                      className="btn btn--sm"
-                      type="button"
-                      onClick={() => handleStockUpdate(b.book_id, Number(b.stock_qty) + 1)}
-                    >
-                      +1 Stock
-                    </button>
-                    <button
-                      className="btn btn--sm"
-                      type="button"
-                      onClick={() => handleStockUpdate(b.book_id, Number(b.stock_qty) - 1)}
-                    >
-                      -1 Stock
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
+              <div className="admin-add__actions">
+                <button className="btn btn--red" type="submit" disabled={submitting}>
+                  {submitting ? 'Adding…' : 'Add book'}
+                </button>
+              </div>
+            </form>
+          </details>
         </div>
       </section>
     </>

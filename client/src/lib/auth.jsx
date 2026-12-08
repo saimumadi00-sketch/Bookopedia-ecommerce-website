@@ -62,7 +62,8 @@ export function AuthProvider({ children }) {
   const value = {
     user,
     role: user ? role ?? 'customer' : null,
-    ready: session !== undefined,
+    // wait for the role too, or a hard load of /admin reads 'customer' and redirects an admin away
+    ready: session !== undefined && (!session || role !== null),
 
     login({ email, password }) {
       return authService.loginWithEmail({ email, password });
