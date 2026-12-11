@@ -21,11 +21,6 @@ function mapAuthError(error) {
     over_email_send_rate_limit: 'Too many emails were sent just now. Please try again in an hour.',
     over_request_rate_limit: 'Too many attempts. Please wait a few minutes and try again.',
   };
-  if (error?.code === 'user_already_exists') {
-    return new ApiError(409, 'Please fix the fields marked below.', {
-      email: 'An account with this email already exists',
-    });
-  }
   if (error?.code === 'weak_password') {
     return new ApiError(400, 'Please fix the fields marked below.', {
       password: error.message,
@@ -106,6 +101,8 @@ class AuthService {
         emailRedirectTo: window.location.origin,
       },
     });
+    // Same answer for a taken email as for a new one, so sign-up can't be used to probe who has an account.
+    if (error?.code === 'user_already_exists') return { confirm: true };
     if (error) throw mapAuthError(error);
     return data.session ? undefined : { confirm: true };
   }
@@ -150,6 +147,8 @@ class AuthService {
       failIfInvalid({ password: passwordProblem(password) });
       const { error: passError } = await supabase.auth.updateUser({ password });
       if (passError) throw mapAuthError(passError);
+      // A stolen session elsewhere must not survive a password change.
+      await supabase.auth.signOut({ scope: 'others' });
     }
   }
 
@@ -169,6 +168,7 @@ class AuthService {
     });
     const { error } = await supabase.auth.updateUser({ password });
     if (error) throw mapAuthError(error);
+    await supabase.auth.signOut({ scope: 'others' });
     return { message: 'Password updated. You are signed in.' };
   }
 

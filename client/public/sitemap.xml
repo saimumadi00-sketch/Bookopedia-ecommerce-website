@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- shortcut: lists the static pages only; generate book URLs from the catalogue if search traffic to single books matters. -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://bookopedia-blue.vercel.app/</loc></url>
+  <url><loc>https://bookopedia-blue.vercel.app/books</loc></url>
+</urlset>
