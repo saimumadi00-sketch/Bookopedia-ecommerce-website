@@ -248,6 +248,7 @@ export default function AdminDashboard() {
                           </td>
                           <td>
                             {o.customer_name}
+                            {o.placed_by_admin && <span className="pill pill--admin">Admin</span>}
                             {o.customer_email && <div className="admin-table__sub">{o.customer_email}</div>}
                           </td>
                           <td>{(o.order_items || []).map((it) => `${it.book_title} ×${it.quantity}`).join(', ') || '—'}</td>

@@ -756,6 +756,7 @@ main { overflow-wrap: break-word; }
 .pill { display: inline-block; margin-left: .4rem; padding: .05rem .55rem; border-radius: 3px; font: 700 .82rem var(--font-display); white-space: nowrap; }
 td > .pill:first-child { margin-left: 0; }
 .pill--confirmed { background: var(--marigold); color: var(--ink); }
+.pill--admin { background: var(--ink); color: var(--white); }
 .pill--processing { background: var(--indigo); color: var(--white); }
 .pill--shipped { background: var(--red); color: var(--white); }
 .pill--delivered { background: var(--green); color: var(--white); }

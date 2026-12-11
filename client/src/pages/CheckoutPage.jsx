@@ -10,7 +10,7 @@ import { formatBDT, formatISBN } from '../data/catalogue.js';
 const PHONE_PATTERN = '\\+?[0-9][0-9 \\-]{6,18}[0-9]';
 
 export default function CheckoutPage() {
-  const { user } = useAuth();
+  const { user, role } = useAuth();
   const { items, subtotal, refreshCart, loaded, loading, error } = useCart();
   const navigate = useNavigate();
 
@@ -39,6 +39,22 @@ export default function CheckoutPage() {
   useEffect(() => {
     if (errorMsg) errorRef.current?.focus();
   }, [errorMsg]);
+
+  // process_checkout refuses admins too; this only saves them filling in the form.
+  if (role === 'admin') {
+    return (
+      <>
+        <title>Checkout — Bookopedia</title>
+        <section className="section">
+          <div className="container cart-empty">
+            <h1>Checkout</h1>
+            <p className="board__lede">Store admins can&apos;t place orders in their own store. Sign in with a customer account to buy books.</p>
+            <Link className="btn btn--red" to="/admin">Go to store admin</Link>
+          </div>
+        </section>
+      </>
+    );
+  }
 
   if (!loaded || (error && items.length === 0)) {
     return (
