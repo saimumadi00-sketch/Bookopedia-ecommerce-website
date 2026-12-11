@@ -1,0 +1,9 @@
+User-agent: *
+Disallow: /cart
+Disallow: /checkout
+Disallow: /receipt/
+Disallow: /dashboard
+Disallow: /admin
+Disallow: /reset-password
+
+Sitemap: https://bookopedia-blue.vercel.app/sitemap.xml

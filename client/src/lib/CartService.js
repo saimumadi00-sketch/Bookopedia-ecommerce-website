@@ -142,6 +142,11 @@ class CartService {
     return data || [];
   }
 
+  async sendInvoiceEmail(purchaseCode) {
+    const { error } = await supabase.functions.invoke('send-invoice', { body: { purchase_code: purchaseCode } });
+    if (error) throw new Error(error.message);
+  }
+
   async fetchOrderByCode(purchaseCode) {
     const { data, error } = await supabase
       .from('orders')

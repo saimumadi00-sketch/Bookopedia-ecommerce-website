@@ -1,7 +1,7 @@
 import { m, useReducedMotion } from 'motion/react';
 
 export const ORDER_STAGES = [
-  { name: 'Pending', bn: 'অপেক্ষমাণ', cloth: 'var(--marigold)', ink: 'var(--ink)', text: 'Your order is placed, stock is reserved and your PDF invoice is ready.' },
+  { name: 'Pending', bn: 'অপেক্ষমাণ', cloth: 'var(--marigold)', ink: 'var(--ink)', text: 'Your order is placed, stock is reserved and your invoice is ready to view or print.' },
   { name: 'Processing', bn: 'প্রস্তুত হচ্ছে', cloth: 'var(--indigo)', ink: 'var(--white)', text: 'The store is packing your books.' },
   { name: 'Shipped', bn: 'পাঠানো হয়েছে', cloth: 'var(--red)', ink: 'var(--white)', text: 'Your parcel is on its way to your saved address.' },
   { name: 'Delivered', bn: 'পৌঁছেছে', cloth: 'var(--green)', ink: 'var(--white)', text: 'The books are with you. Now you can rate and review them.' },

@@ -14,7 +14,7 @@ const PROMISES = [
   },
   {
     title: 'A receipt for every order',
-    text: 'No more orders by chat message. You get an order ID, an email confirmation and a downloadable PDF invoice.',
+    text: 'No more orders by chat message. You get an order ID, an invoice you can print, and a copy by email.',
   },
   {
     title: 'Reviews from people who bought it',

@@ -105,6 +105,9 @@ export default function CheckoutPage() {
         phone: phone.trim(),
       });
 
+      // The order is already saved; a failed email must not block the receipt.
+      cartService.sendInvoiceEmail(receipt.purchase_code).catch((err) => console.error('Invoice email failed:', err));
+
       await refreshCart();
       navigate(`/receipt/${receipt.purchase_code}`, { state: { receipt, justPlaced: true } });
     } catch (err) {
