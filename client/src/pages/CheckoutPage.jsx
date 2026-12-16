@@ -24,6 +24,7 @@ export default function CheckoutPage() {
 
   // Prefill the address and phone saved from the last order, without overwriting anything typed.
   useEffect(() => {
+    if (role !== 'customer') return;
     let active = true;
     cartService.fetchDeliveryDetails(user?.id).then((saved) => {
       if (!active || !saved) return;
@@ -33,7 +34,7 @@ export default function CheckoutPage() {
     return () => {
       active = false;
     };
-  }, [user?.id]);
+  }, [user?.id, role]);
 
   // Move focus to a new error so keyboard and screen-reader users land on it.
   useEffect(() => {
@@ -125,7 +126,7 @@ export default function CheckoutPage() {
       cartService.sendInvoiceEmail(receipt.purchase_code).catch((err) => console.error('Invoice email failed:', err));
 
       await refreshCart();
-      navigate(`/receipt/${receipt.purchase_code}`, { state: { receipt, justPlaced: true } });
+      navigate(`/receipt/${receipt.purchase_code}`, { state: { justPlaced: true } });
     } catch (err) {
       setErrorMsg(err?.message || 'Checkout failed. Please try again.');
     } finally {
@@ -212,7 +213,7 @@ export default function CheckoutPage() {
                   <div className="pay-gateway">
                     <div className="field">
                       <label className="field__label" htmlFor="sim-account">
-                        Card or bKash number
+                        Demo payment number
                       </label>
                       <input
                         id="sim-account"
@@ -227,7 +228,7 @@ export default function CheckoutPage() {
                         required={paymentMethod === 'online'}
                       />
                       <small id="sim-account-hint" className="field__hint">
-                        This is a course demo: use any number of 6 or more digits. Nothing is charged and the number is not stored.
+                        Use a made-up number with at least 6 digits. Never enter real payment details.
                       </small>
                     </div>
                   </div>

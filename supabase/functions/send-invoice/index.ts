@@ -18,21 +18,27 @@ const bdt = (n: number) => `৳${Number(n).toLocaleString('en-IN')}`;
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+  if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+  const token = req.headers.get('Authorization')?.match(/^Bearer (\S+)$/i)?.[1];
+  if (!token) return json({ error: 'Sign in required' }, 401);
 
   const apiKey = Deno.env.get('RESEND_API_KEY');
   if (!apiKey) return json({ error: 'Email is not configured' }, 500);
 
-  const { purchase_code } = await req.json().catch(() => ({}));
-  if (typeof purchase_code !== 'string' || !purchase_code) return json({ error: 'purchase_code is required' }, 400);
+  const purchase_code = (await req.json().catch(() => null))?.purchase_code;
+  if (typeof purchase_code !== 'string' || !purchase_code.trim()) return json({ error: 'purchase_code is required' }, 400);
 
-  // Query as the caller, so RLS only returns their own order.
+  // Admins can read every order. Only the buyer can trigger an invoice.
   const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
     global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } },
   });
+  const { data: { user }, error: authError } = await supabase.auth.getUser(token);
+  if (authError || !user) return json({ error: 'Sign in required' }, 401);
   const { data: order, error } = await supabase
     .from('orders')
     .select('*, order_items (*)')
     .eq('purchase_code', purchase_code)
+    .eq('user_id', user.id)
     .maybeSingle();
   if (error) return json({ error: error.message }, 500);
   if (!order) return json({ error: 'Order not found' }, 404);
@@ -68,7 +74,7 @@ Deno.serve(async (req) => {
     ${rows}
     <tr><td colspan="3" align="right"><strong>Total</strong></td><td align="right"><strong>${bdt(order.total_amount)}</strong></td></tr>
   </table>
-  <p>Payment: ${order.payment_method === 'online' ? 'Paid online' : 'Cash on delivery'} (${esc(order.payment_status)})<br>
+  <p>Payment: ${order.payment_method === 'online' ? 'Simulated payment (no money charged)' : `Cash on delivery (${esc(order.payment_status)})`}<br>
   Deliver to: ${esc(order.shipping_address)}</p>
   <p><a href="${link}">View or print your invoice</a></p>
   <p style="color:#777;font-size:12px">Bookopedia</p>
@@ -77,7 +83,11 @@ Deno.serve(async (req) => {
   const res = await fetch('https://api.resend.com/emails', {
     signal: AbortSignal.timeout(10_000),
     method: 'POST',
-    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+      'Idempotency-Key': `invoice/${order.order_id}`,
+    },
     body: JSON.stringify({
       from: Deno.env.get('INVOICE_FROM') ?? 'Bookopedia <onboarding@resend.dev>',
       to: [order.customer_email],
@@ -90,7 +100,7 @@ Deno.serve(async (req) => {
   });
   if (!res.ok) {
     await release();
-    return json({ error: `Email provider error: ${await res.text()}` }, 502);
+    return json({ error: 'Email provider rejected the invoice' }, 502);
   }
 
   return json({ sent: true });

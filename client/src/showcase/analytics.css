@@ -1,0 +1,46 @@
+.showcase .show-analytics {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.showcase .show-analytics :is(caption, .analytics-value) {
+  font-size: var(--t-md);
+  font-weight: 700;
+  text-align: start;
+}
+
+.showcase .analytics-value { display: block; }
+.showcase .show-analytics table { width: 100%; border-collapse: collapse; }
+.showcase .show-analytics :is(th, td) {
+  padding: .5rem;
+  border-bottom: 1px solid var(--ground);
+  text-align: right;
+}
+.showcase .show-analytics th:first-child { text-align: left; }
+.showcase .analytics-total { width: 45%; min-width: 8rem; }
+.showcase .analytics-track {
+  display: flex;
+  height: .65rem;
+  background: var(--ground);
+}
+.showcase .show-analytics th span {
+  display: inline-block;
+  width: .8rem;
+  height: .8rem;
+  margin-inline-end: .3rem;
+}
+.showcase .analytics-paid,
+.showcase .analytics-track span:first-child { background: var(--green); }
+.showcase .analytics-pending,
+.showcase .analytics-track span:last-child {
+  background: repeating-linear-gradient(120deg, var(--marigold) 0 4px, var(--ink-muted) 4px 6px);
+}
+.showcase .show-analytics ol {
+  list-style: decimal;
+  padding-inline-start: 1.5rem;
+  overflow-wrap: anywhere;
+}
+.showcase .show-analytics li { margin-top: .6rem; }
+.showcase .show-analytics li strong { white-space: nowrap; }

@@ -37,7 +37,7 @@ export default function App() {
               <Route
                 path="cart"
                 element={
-                  <ProtectedRoute>
+                  <ProtectedRoute requiredRole="customer">
                     <CartPage />
                   </ProtectedRoute>
                 }

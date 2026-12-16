@@ -18,8 +18,8 @@ class CashPaymentStrategy {
   class OnlinePaymentStrategy {
     async pay({ amount, provider = 'SSLCommerz Sandbox', accountNumber = '' }) {
       const cleaned = String(accountNumber).replace(/\s+/g, '');
-      if (cleaned.length < 6) {
-        throw new Error('Enter a card or bKash number with at least 6 digits.');
+      if (!/^\d{6,}$/.test(cleaned)) {
+        throw new Error('Enter a test number with at least 6 digits.');
       }
   
       // Simulate payment gateway API handshake

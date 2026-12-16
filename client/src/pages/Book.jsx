@@ -3,10 +3,12 @@ import { Link, useParams } from 'react-router';
 import { Cover, StockNote } from '../components/BookItem.jsx';
 import { NoticeBoard } from '../components/NoticeBoard.jsx';
 import AddToCartButton from '../components/AddToCartButton.jsx';
+import { useAuth } from '../lib/auth.jsx';
 import { fetchBook, useApi } from '../lib/api.js';
 import { clothStyle, formatBDT, formatISBN, stallFor } from '../data/catalogue.js';
 
 export default function Book() {
+  const { canShop } = useAuth();
   const { isbn } = useParams();
   const { data, error } = useApi(`book:${isbn}`, () => fetchBook(isbn));
   const [qty, setQty] = useState(1);
@@ -71,7 +73,7 @@ export default function Book() {
 
               <div className="book__order">
                 <p className="book__price num">{formatBDT(b.price)}</p>
-                {b.stock > 0 ? (
+                {canShop && (b.stock > 0 ? (
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap', marginTop: '0.75rem' }}>
                     <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
                       <span>Qty</span>
@@ -90,7 +92,7 @@ export default function Book() {
                   </div>
                 ) : (
                   <p className="book__order-note">This title is currently out of stock.</p>
-                )}
+                ))}
               </div>
             </div>
           </article>

@@ -1,0 +1,38 @@
+.showcase .sc-form {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  align-items: start;
+}
+.showcase .sc-form :is(input, select) { display: block; width: 100%; }
+.showcase .sc-line > div { flex: 1 1 14rem; }
+.showcase :is(.sc-line, .sc-form, .sc-item) .link-paint {
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: var(--accent);
+  text-align: start;
+  text-decoration: underline;
+}
+.showcase .sc-item, .showcase .sc-totals p {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.showcase .sc-totals { color: var(--ink-muted); }
+.showcase .sc-totals p:last-child {
+  border-top: 1px dashed var(--line);
+  margin-top: .5rem;
+  padding-block: .4rem;
+  color: var(--ink);
+  font-weight: 700;
+}
+@media screen and (min-width: 800px) and (min-height: 760px) {
+  .showcase .sc-form { align-items: stretch; }
+  .showcase .sc-form section:last-child { position: sticky; top: 1rem; align-self: start; }
+}
+.showcase .sc-receipt ol { border-inline-start: 2px solid var(--marigold); padding-inline-start: 1rem; }
+@media print {
+  .showcase:has(.sc-print) :has(.sc-print) > :not(.sc-print, :has(.sc-print)),
+  .showcase:has(.sc-print) > :not(.sc-print, :has(.sc-print)),
+  .showcase .sc-actions { display: none; }
+  .showcase .sc-receipt { border: none; }
+}

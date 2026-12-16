@@ -3,9 +3,9 @@ import { Link } from 'react-router';
 import { supabase } from '../lib/supabase.js';
 import { cartService } from '../lib/CartService.js';
 import { formatBDT } from '../data/catalogue.js';
-import { ORDER_FLOW, isLowStock, nextStatus, normalStatus, salesSummary, statusLabel } from '../lib/orders.js';
+import { ORDER_FLOW, isLowStock, isOpenCustomerOrder, nextStatus, normalStatus, salesSummary, statusLabel } from '../lib/orders.js';
 
-const STATUS_TABS = ['all', ...ORDER_FLOW];
+const STATUS_TABS = ['all', 'open', ...ORDER_FLOW];
 const ACTION = { processing: 'Start packing', shipped: 'Mark shipped', delivered: 'Mark delivered' };
 
 export default function AdminDashboard() {
@@ -163,16 +163,21 @@ export default function AdminDashboard() {
   }
 
   const kpi = salesSummary(orders, books);
-  const shownOrders = statusTab === 'all' ? orders : orders.filter((o) => normalStatus(o.order_status) === statusTab);
+  function ordersFor(tab) {
+    if (tab === 'all') return orders;
+    if (tab === 'open') return orders.filter(isOpenCustomerOrder);
+    return orders.filter((o) => normalStatus(o.order_status) === tab);
+  }
+  const shownOrders = ordersFor(statusTab);
   const q = query.trim().toLowerCase();
   const shownBooks = books.filter(
     (b) => (!lowOnly || isLowStock(b)) && (!q || `${b.title} ${b.author} ${b.isbn}`.toLowerCase().includes(q))
   );
 
   const tiles = [
-    { label: 'Revenue', value: formatBDT(kpi.revenue), note: 'all orders' },
-    { label: 'Orders', value: kpi.orders, note: 'placed in total' },
-    { label: 'Open orders', value: kpi.open, note: 'not yet delivered', go: () => setStatusTab('confirmed'), href: '#orders' },
+    { label: 'Order value', value: formatBDT(kpi.revenue), note: 'includes unpaid customer orders' },
+    { label: 'Orders', value: kpi.orders, note: 'customer orders only' },
+    { label: 'Open orders', value: kpi.open, note: 'undelivered customer orders', go: () => setStatusTab('open'), href: '#orders' },
     { label: 'Low stock', value: kpi.lowStock, note: 'titles at or under threshold', go: () => setLowOnly(true), href: '#inventory', alert: kpi.lowStock > 0 },
   ];
 
@@ -211,8 +216,8 @@ export default function AdminDashboard() {
             <div className="seg" role="group" aria-label="Filter orders by status">
               {STATUS_TABS.map((s) => (
                 <button key={s} type="button" className="seg__btn" aria-pressed={statusTab === s} onClick={() => setStatusTab(s)}>
-                  {s === 'all' ? 'All' : statusLabel(s)}{' '}
-                  <span className="num">({s === 'all' ? orders.length : orders.filter((o) => normalStatus(o.order_status) === s).length})</span>
+                  {s === 'all' ? 'All' : s === 'open' ? 'Open customer orders' : statusLabel(s)}{' '}
+                  <span className="num">({ordersFor(s).length})</span>
                 </button>
               ))}
             </div>
@@ -254,7 +259,7 @@ export default function AdminDashboard() {
                           <td>{(o.order_items || []).map((it) => `${it.book_title} ×${it.quantity}`).join(', ') || '—'}</td>
                           <td className="admin-table__num num">{formatBDT(o.total_amount)}</td>
                           <td>
-                            {o.payment_method === 'online' ? 'Card' : 'COD'}
+                            {o.payment_method === 'online' ? 'Card or bKash (demo)' : 'COD'}
                             <div className="admin-table__sub">{o.payment_status}</div>
                           </td>
                           <td><span className={`pill pill--${normalStatus(o.order_status)}`}>{statusLabel(o.order_status)}</span></td>

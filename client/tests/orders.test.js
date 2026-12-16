@@ -1,6 +1,27 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nextStatus, isOpen, statusLabel, salesSummary } from '../src/lib/orders.js';
+import { getPaymentStrategy } from '../src/lib/PaymentStrategy.js';
+import { nextStatus, isOpen, isOpenCustomerOrder, statusLabel, salesSummary } from '../src/lib/orders.js';
+
+test('open customer orders match the summary without hiding admin history', () => {
+  const orders = [
+    { placed_by_admin: true, order_status: 'confirmed', total_amount: 540 },
+    { placed_by_admin: true, order_status: 'delivered', total_amount: 200 },
+    { placed_by_admin: false, order_status: 'processing', total_amount: 30 },
+    { order_status: 'shipped', total_amount: 20 },
+    { order_status: 'delivered', total_amount: 10 },
+  ];
+  assert.deepEqual(salesSummary(orders, []), { revenue: 60, orders: 3, open: 2, lowStock: 0 });
+  assert.deepEqual(orders.filter(isOpenCustomerOrder), orders.slice(2, 4));
+  assert.equal(orders.length, 5);
+});
+
+test('demo payments reject letters and short numbers', async () => {
+  const strategy = getPaymentStrategy('online');
+  for (const accountNumber of ['abcd12', '12345']) {
+    await assert.rejects(strategy.pay({ accountNumber }), /at least 6 digits/);
+  }
+});
 
 test('nextStatus walks the delivery flow and stops at delivered', () => {
   assert.equal(nextStatus('confirmed'), 'processing');

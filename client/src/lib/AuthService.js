@@ -44,7 +44,6 @@ class AuthService {
     if (AuthService.#instance) {
       return AuthService.#instance;
     }
-    this.currentRole = null;
     AuthService.#instance = this;
   }
 
@@ -65,9 +64,6 @@ class AuthService {
       password,
     });
     if (error) throw mapAuthError(error);
-    if (data?.user?.id) {
-      await this.fetchUserRole(data.user.id);
-    }
     return data;
   }
 
@@ -108,22 +104,14 @@ class AuthService {
   }
 
   async fetchUserRole(userId) {
-    if (!userId) {
-      this.currentRole = null;
-      return null;
-    }
+    if (!userId) return null;
     const { data, error } = await supabase
       .from('profiles')
       .select('role')
       .eq('id', userId)
       .maybeSingle();
 
-    if (error || !data?.role) {
-      this.currentRole = 'customer';
-      return 'customer';
-    }
-    this.currentRole = data.role;
-    return data.role;
+    return error || !data?.role ? 'unknown' : data.role;
   }
 
   async updateProfile({ userId, fullName, password }) {
@@ -204,7 +192,6 @@ class AuthService {
   async logout() {
     const { error } = await supabase.auth.signOut();
     if (error) throw mapAuthError(error);
-    this.currentRole = null;
   }
 }
 

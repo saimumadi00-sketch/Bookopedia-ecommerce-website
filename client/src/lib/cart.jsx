@@ -5,7 +5,12 @@ import { cartService } from './CartService.js';
 const CartContext = createContext(null);
 
 export function CartProvider({ children }) {
-  const { user, ready } = useAuth();
+  const { user, canShop } = useAuth();
+  const customer = canShop ? user : null;
+  return <AccountCart key={customer?.id} user={customer}>{children}</AccountCart>;
+}
+
+function AccountCart({ user, children }) {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -33,9 +38,8 @@ export function CartProvider({ children }) {
 
   // Profile-wise sync: reloads automatically whenever the logged-in profile changes
   useEffect(() => {
-    if (!ready) return;
     refreshCart();
-  }, [ready, refreshCart]);
+  }, [refreshCart]);
 
   const addItem = useCallback(
     async (bookId, quantity = 1) => {

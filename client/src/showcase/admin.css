@@ -1,0 +1,18 @@
+.show-admin { overflow-wrap: anywhere; }
+.show-admin .admin-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 1rem;
+  align-items: end;
+}
+.show-admin .admin-fields label { min-width: 0; }
+.show-admin .admin-fields label::first-letter { text-transform: uppercase; }
+.show-admin :is(input, textarea, select) { min-width: 0; max-width: 100%; }
+.show-admin textarea { min-height: 6rem; resize: vertical; }
+.show-admin summary { cursor: pointer; font-weight: 600; }
+.show-admin details[open] > summary { margin-bottom: .6rem; }
+.show-admin table { width: 100%; min-width: 38rem; border-collapse: collapse; background: var(--white); }
+.show-admin :is(th, td) { text-align: start; padding: .7rem; border-bottom: 1px solid var(--ink-muted); }
+.show-admin th { color: var(--ink); background: var(--ground); }
+.show-admin td:first-child { min-width: 12rem; }
+.show-admin code { display: block; padding: .6rem; margin-block: .6rem; background: var(--ground); }
