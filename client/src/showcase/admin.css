@@ -16,3 +16,4 @@
 .show-admin th { color: var(--ink); background: var(--ground); }
 .show-admin td:first-child { min-width: 12rem; }
 .show-admin code { display: block; padding: .6rem; margin-block: .6rem; background: var(--ground); }
+.show-admin fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }

@@ -18,6 +18,10 @@
   gap: 1rem;
 }
 .showcase .sc-totals { color: var(--ink-muted); }
+.showcase .sc-item strong, .showcase .sc-totals span { white-space: nowrap; }
+.showcase .sc-actions form { flex: 1 1 100%; }
+.showcase .sc-actions label { flex: 1 1 14rem; min-width: 0; }
+.showcase .sc-actions input { display: block; width: 100%; }
 .showcase .sc-totals p:last-child {
   border-top: 1px dashed var(--line);
   margin-top: .5rem;
@@ -34,5 +38,6 @@
   .showcase:has(.sc-print) :has(.sc-print) > :not(.sc-print, :has(.sc-print)),
   .showcase:has(.sc-print) > :not(.sc-print, :has(.sc-print)),
   .showcase .sc-actions { display: none; }
-  .showcase .sc-receipt { border: none; }
+  .showcase .sc-receipt { border: none; box-shadow: none; }
+  .showcase .sc-item .link-paint { color: inherit; text-decoration: none; }
 }

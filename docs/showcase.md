@@ -1,23 +1,11 @@
-# Bookopedia showcase
+# Presenting Bookopedia
 
-From the repository root run `cd client`, `npm ci`, then `npm run dev`. Open [the showcase](http://localhost:5173/showcase) using the port Vite prints. No Supabase credentials are needed for this route. Run `npm run test:showcase` for the offline tests.
+Run `npm run dev` in `client` with the project's Supabase environment values. Open the root URL printed by Vite. Use two different browser profiles or one normal and one private window to keep sign-ins separate.
 
-The main storefront at `/` uses Supabase for accounts, books, orders and admin operations. Its checkout creates database orders. The separate `/showcase` route uses fictional browser data and simulates payments, refunds and fulfilment. It makes no external orders or email requests. Use fictional details and covers you own. Its role picker is for presentations only.
+1. Sign in with a customer account. Search for a novel, add it to your wishlist and cart, then use BOOKFAIR20 for qualifying novels or WELCOME10 for a first order.
+2. Save a delivery address. Submitting checkout reserves real inventory. Online payments and refunds are simulated. Only place an order you intend to keep or cancel.
+3. Sign in with a separate admin account. Open Admin, locate the order code, and process, ship and deliver the order. Review Analytics and export a report.
+4. From the customer account, open Orders, print the receipt, follow the book link, submit a verified review and request a return. Approve and refund the return from Admin to restore inventory.
+5. Open Notifications to see updates. Orders, reviews, customer addresses and admin actions persist in Supabase. There is no presentation reset.
 
-## Five-minute walkthrough
-
-1. Start as Ayla. Search Bengali titles, open a sample, save a book and view the wishlist. The cart starts with two Ekushey books.
-2. Open Cart, try `BOOKFAIR20` or `FREESHIP`, change the delivery region, select bKash and submit. Print the receipt or save it as a PDF. For `WELCOME10`, choose Mira under Accounts. Use `LASTFAIR` to demonstrate expiry.
-3. Choose Admin in the header. Process, ship and deliver the newest order. Open Analytics and export the monthly report. Inventory supports a CSV import with the column names shown in the form.
-4. Switch back to Customer. Read Notifications, open Orders, follow a book title to publish a verified review, then request a return. As Admin, approve the return and issue a simulated refund. Check Audit history and the restored stock.
-5. Under Accounts, choose Reset showcase to restore a fresh fictional dataset. This clears changes in every tab on this origin. The real store is unaffected.
-
-Two tabs in the same browser profile and origin can show different roles. Updates propagate through browser storage. Use one writer at a time. Browser storage is limited, editable and local to the device. It is unsuitable for real customer data or payment enforcement.
-
-## How the demo works
-
-The browser generates 128 titles in 16 genres, 30 established readers, a first-time buyer, one admin and 150 purchases. Reviews are linked to delivered orders. Search matches Bengali digits and tolerates one spelling edit in longer words. Recommendations use recent views and order history. The restocking estimate uses the last 30 days of demand and each book's low-stock threshold.
-
-The cart checks stock at checkout, limits coupons by customer, and calculates delivery on the subtotal before discounts. Cancellation and refund each restore the purchased quantity once. Stock alerts and order events appear under Notifications. Daily, weekly and monthly reports use Dhaka dates and exclude cancelled and refunded sales.
-
-For the live database migration requirements and checkout checks, see [database setup](db-showcase.md).
+The store uses the existing catalogue. Historical admin purchases are identified and excluded from customer analytics. The fictional catalogue and order fixtures are only used by offline tests.

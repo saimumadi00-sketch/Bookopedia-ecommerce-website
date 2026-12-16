@@ -1,120 +1,105 @@
-import { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
-import { useNavigate } from 'react-router';
-import { seed } from './data.js';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router';
+import { useAuth } from '../lib/auth.jsx';
+import { supabase } from '../lib/supabase.js';
+import './showcase.css';
 
-const key = 'bookopedia.showcase.v1';
 const Store = createContext(null);
 export const useStore = () => useContext(Store);
-
-function read() {
-  try {
-    const raw = localStorage.getItem(key);
-    if (raw) {
-      const saved = JSON.parse(raw);
-      if (Array.isArray(saved.books) && saved.users?.length && saved.settings) return saved;
-    }
-  } catch { /* Storage may be unavailable in private browsing. */ }
-  return seed();
-}
-
-function preference(name, fallback) {
-  try { return sessionStorage.getItem(key + name) ?? fallback; }
-  catch { return fallback; }
-}
+const empty = {books:[],users:[],orders:[],notifications:[],audit:[],sales:[],coupons:[],settings:{}};
 
 export function StoreProvider({children}) {
   const navigate = useNavigate();
-  const [db, setDb] = useState(read);
-  const latest = useRef(db);
-  const [temporary, setTemporary] = useState(false);
-  const [actor, setActor] = useState(() => preference('.user', db.users[0].id));
-  const [reader, setReader] = useState(() => preference('.reader', db.users[0].id));
-  const [guestRecent, setGuestRecent] = useState([]);
-  const [lang, setLang] = useState(() => preference('.lang', 'en'));
-  const [dark, setDark] = useState(() => preference('.dark', 'false') === 'true');
-  const [message, setMessage] = useState(null);
-  const user = db.users.find(u => u.id === actor && !u.suspended) ?? null;
+  const location = useLocation();
+  const {user:account, ready} = useAuth();
+  const id = account?.id ?? null;
+  const [snapshot,setSnapshot] = useState(null);
+  const [error,setError] = useState('');
+  const [busy,setBusy] = useState(false);
+  const pending = useRef(false);
+  const sequence = useRef(0);
+  const [guestRecent,setGuestRecent] = useState([]);
+  const [lang,setLang] = useState(() => localStorage.getItem('bookopedia.language') || 'en');
+  const [dark,setDark] = useState(() => localStorage.getItem('bookopedia.theme') === 'dark');
+  const [message,setMessage] = useState(null);
   const notify = useCallback(text => setMessage({text}), []);
-  const go = useCallback((page, id) => {
-    const query = new URLSearchParams({page});
-    if (id != null) query.set('id', id);
-    navigate('/showcase' + (page === 'home' ? '' : '?' + query));
-  }, [navigate]);
+  const db = snapshot?.viewer === id ? snapshot : empty;
+  const user = db.users.find(u => u.id === id) || null;
+  const t = (en,bn) => lang === 'bn' ? bn : en;
 
+  useEffect(() => {
+    localStorage.setItem('bookopedia.language',lang);
+    localStorage.setItem('bookopedia.theme',dark ? 'dark' : 'light');
+    document.documentElement.lang = lang;
+  },[lang,dark]);
   useEffect(() => {
     if (!message) return;
-    const timer = setTimeout(() => setMessage(null), 4200);
+    const timer = setTimeout(() => setMessage(null),4200);
     return () => clearTimeout(timer);
-  }, [message]);
+  },[message]);
 
-  useEffect(() => {
+  const refresh = useCallback(async () => {
+    if (!ready) return;
+    const ticket = ++sequence.current;
     try {
-      sessionStorage.setItem(key + '.user', actor);
-      sessionStorage.setItem(key + '.reader', reader);
-      sessionStorage.setItem(key + '.lang', lang);
-      sessionStorage.setItem(key + '.dark', String(dark));
-    } catch { setTemporary(true); }
-  }, [actor, reader, lang, dark]);
-
-  useEffect(() => {
-    try {
-      if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(latest.current));
-    } catch { setTemporary(true); }
-    function sync(event) {
-      if (event.key !== key) return;
-      latest.current = read();
-      setDb(latest.current);
+      const {data,error} = await supabase.rpc('store_snapshot');
+      if (ticket !== sequence.current) return;
+      if (error) throw error;
+      if (data.viewer !== id) throw Error('Your session changed. Please reload.');
+      setSnapshot(data);
+      setError('');
+    } catch (err) {
+      if (ticket !== sequence.current) return;
+      setError(err.message || 'Could not load the store.');
+      setSnapshot(null);
     }
-    window.addEventListener('storage', sync);
-    return () => window.removeEventListener('storage', sync);
-  }, []);
+  },[id,ready]);
 
-  const update = useCallback(change => {
-    const next = structuredClone(latest.current);
-    try { change(next); }
-    catch (error) { notify(error.message); return false; }
+  useEffect(() => {
+    refresh();
+    const focus = () => { if (!pending.current) refresh(); };
+    window.addEventListener('focus',focus);
+    const channel = id && ready ? supabase.channel('orders-' + id)
+      .on('postgres_changes',{event:'INSERT',schema:'public',table:'notifications',filter:'user_id=eq.' + id},focus)
+      .subscribe() : null;
+    return () => {
+      sequence.current++;
+      window.removeEventListener('focus',focus);
+      if (channel) supabase.removeChannel(channel);
+    };
+  },[id,ready,refresh]);
+
+  const run = useCallback(async (name,args) => {
+    if (pending.current) {
+      notify('Please wait for the previous change to finish.');
+      return {ok:false};
+    }
+    pending.current = true;
+    setBusy(true);
     try {
-      localStorage.setItem(key, JSON.stringify(next));
+      const {data,error} = await supabase.rpc(name,args);
+      if (error) throw error;
+      await refresh();
+      return {ok:true,data};
     } catch (error) {
-      if (error.name === 'QuotaExceededError') {
-        notify('Storage full. Remove a cover image or reset the demo.');
-        return false;
-      }
-      setTemporary(true);
+      notify(error.message || 'Could not save changes.');
+      return {ok:false};
+    } finally {
+      pending.current = false;
+      setBusy(false);
     }
-    latest.current = next;
-    setDb(next);
-    return true;
-  }, [notify]);
+  },[refresh,notify]);
 
-  function switchUser(id) {
-    const next = db.users.find(u => u.id === id);
-    if (next?.suspended) return notify('This demo account is suspended.');
-    if (next?.role === 'customer') setReader(next.id);
-    setActor(next?.id ?? '');
-    setMessage(null);
-    go(next?.role === 'admin' ? 'admin' : 'home');
+  function go(page,bookId) {
+    if (page === 'account') return navigate(id ? '/dashboard' : '/login',{state:{from:location.pathname+location.search}});
+    const isbn = db.books.find(b => b.id === bookId)?.isbn;
+    if (page === 'book' && isbn) return navigate('/books/'+encodeURIComponent(isbn));
+    navigate(({home:'/books',book:'/books',inbox:'/notifications'})[page] || '/'+page);
   }
-
-  function reset() {
-    const fresh = seed();
-    if (update(d => Object.assign(d, fresh))) {
-      setActor(fresh.users[0].id);
-      setReader(fresh.users[0].id);
-      setGuestRecent([]);
-      go('home');
-      notify('Demo restored.');
-    }
-  }
-
-  const t = (en, bn) => lang === 'bn' ? bn : en;
-  return (
-    <Store.Provider value={{db,user,reader,guestRecent,setGuestRecent,update,go,notify,switchUser,reset,lang,setLang,t,dark,setDark}}>
-      <div className="showcase" data-theme={dark ? 'dark' : 'light'} lang={lang}>
-        {temporary && <p role="alert">Temporary session. Changes may disappear when you reload.</p>}
-        {children}
-        <div role="status" aria-live="polite">{message && <div className="show-toast">{message.text}</div>}</div>
-      </div>
-    </Store.Provider>
-  );
+  return <Store.Provider value={{db,user,go,notify,lang,setLang,t,dark,setDark,guestRecent,setGuestRecent,run,refresh,busy,error,loaded:db !== empty}}>
+    <div className="showcase" data-theme={dark ? 'dark' : 'light'}>
+      {children}
+      <div role="status" aria-live="polite">{message && <div className="show-toast">{message.text}</div>}</div>
+    </div>
+  </Store.Provider>;
 }

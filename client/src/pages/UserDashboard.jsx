@@ -1,64 +1,49 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router';
 import { useAuth } from '../lib/auth.jsx';
-import { useCart } from '../lib/cart.jsx';
-import { cartService } from '../lib/CartService.js';
-import { supabase } from '../lib/supabase.js';
+import { authService } from '../lib/AuthService.js';
+import { useStore } from '../showcase/store.jsx';
 import { formatBDT } from '../data/catalogue.js';
-import { isOpen, statusLabel } from '../lib/orders.js';
 
-const ORDER_TABS = [
-  { key: 'all', label: 'All orders', test: () => true },
-  { key: 'open', label: 'Open', test: isOpen },
-  { key: 'delivered', label: 'Delivered', test: (o) => !isOpen(o) },
-];
-
-const shortDate = (iso) => new Date(iso).toLocaleDateString('en-BD', { dateStyle: 'medium' });
+const isOpen = order => ['pending', 'confirmed', 'processing', 'shipped', 'requested', 'approved'].includes(order.status);
 
 function OrderCard({ order }) {
-  const { addItem } = useCart();
-  const { role } = useAuth();
-  const [note, setNote] = useState('');
-  const items = order.order_items || [];
-
-  async function buyAgain() {
-    setNote('Adding…');
-    try {
-      for (const it of items) await addItem(it.book_id, it.quantity);
-      setNote('Added to your cart.');
-    } catch (err) {
-      setNote(err?.message || 'Could not add these books.');
-    }
-  }
+  const { t, lang } = useStore();
+  const statuses = {
+    pending: t('Pending', 'অপেক্ষমাণ'),
+    confirmed: t('Confirmed', 'নিশ্চিত'),
+    processing: t('Processing', 'প্রস্তুত হচ্ছে'),
+    shipped: t('Shipped', 'পাঠানো হয়েছে'),
+    delivered: t('Delivered', 'পৌঁছেছে'),
+    cancelled: t('Cancelled', 'বাতিল'),
+    requested: t('Return requested', 'ফেরতের আবেদন করা হয়েছে'),
+    approved: t('Return approved', 'ফেরত অনুমোদিত'),
+    rejected: t('Return declined', 'ফেরতের আবেদন প্রত্যাখ্যাত'),
+    refunded: t('Refunded', 'টাকা ফেরত দেওয়া হয়েছে'),
+  };
+  const providers = { card: t('Card', 'কার্ড'), bkash: 'bKash', nagad: 'Nagad' };
 
   return (
     <li className="acct-order">
       <dl className="acct-order__strip">
-        <div><dt>Order placed</dt><dd>{shortDate(order.created_at)}</dd></div>
-        <div><dt>Total</dt><dd className="num">{formatBDT(order.total_amount)}</dd></div>
-        <div><dt>Payment</dt><dd>{order.payment_method === 'online' ? 'Card (simulated)' : 'Cash on delivery'}</dd></div>
-        <div className="acct-order__code"><dt>Order #</dt><dd className="num">{order.purchase_code}</dd></div>
+        <div><dt>{t('Order placed', 'অর্ডারের তারিখ')}</dt><dd>{new Date(order.date).toLocaleDateString(lang, { dateStyle: 'medium' })}</dd></div>
+        <div><dt>{t('Total', 'মোট')}</dt><dd className="num">{formatBDT(order.total)}</dd></div>
+        <div><dt>{t('Payment', 'পেমেন্ট')}</dt><dd>{order.payment === 'cash'
+          ? t('Cash on delivery', 'ক্যাশ অন ডেলিভারি')
+          : (providers[order.payment] || order.payment) + t(' (simulated)', ' (সিমুলেটেড)')}</dd></div>
+        <div className="acct-order__code"><dt>{t('Order #', 'অর্ডার নম্বর')}</dt><dd className="num">{order.code}</dd></div>
       </dl>
       <div className="acct-order__body">
         <div>
-          <p className={`acct-order__status${isOpen(order) ? '' : ' acct-order__status--done'}`}>
-            {statusLabel(order.order_status)}
+          <p className={isOpen(order) ? 'acct-order__status' : 'acct-order__status acct-order__status--done'}>
+            {statuses[order.status] || order.status}
           </p>
           <ul className="acct-order__items">
-            {items.length === 0 && <li>Line items unavailable</li>}
-            {items.map((it) => (
-              <li key={it.order_item_id}>
-                {it.book_title} <span className="num">×{it.quantity}</span>
-              </li>
+            {!order.items.length && <li>{t('Line items unavailable', 'বইয়ের তালিকা পাওয়া যায়নি')}</li>}
+            {order.items.map(item => (
+              <li key={item.bookId}>{item.title} <span className="num">×{item.qty}</span></li>
             ))}
           </ul>
-        </div>
-        <div className="acct-order__actions">
-          <Link className="btn btn--sm btn--red" to={`/receipt/${order.purchase_code}`}>Track &amp; receipt</Link>
-          {role === 'customer' && items.length > 0 && (
-            <button className="btn btn--sm" type="button" onClick={buyAgain}>Buy again</button>
-          )}
-          <p className="acct-order__note" role="status">{note}</p>
         </div>
       </div>
     </li>
@@ -66,167 +51,136 @@ function OrderCard({ order }) {
 }
 
 export default function UserDashboard() {
-  const { user, role, logout } = useAuth();
-  const { itemCount, subtotal } = useCart();
-  const [fullName, setFullName] = useState(user?.name || '');
+  const { logout } = useAuth();
+  const { db, user, t, refresh } = useStore();
+  const [name, setName] = useState(null);
   const [newPassword, setNewPassword] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [saving, setSaving] = useState(false);
-
-  const [orders, setOrders] = useState([]);
-  const [ordersLoading, setOrdersLoading] = useState(true);
-  const [ordersError, setOrdersError] = useState('');
   const [tab, setTab] = useState('all');
 
-  useEffect(() => {
-    if (user?.name && !fullName) {
-      setFullName(user.name);
-    }
-  }, [user?.name, fullName]);
-
-  useEffect(() => {
-    if (!user?.id) return;
-    setOrdersLoading(true);
-    cartService
-      .fetchOrders(user.id)
-      .then((rows) => setOrders(rows))
-      .catch((err) => setOrdersError(err?.message || 'Could not load your orders.'))
-      .finally(() => setOrdersLoading(false));
-  }, [user?.id]);
+  if (!user) return null;
+  const fullName = name ?? user.name ?? '';
 
   async function handleProfileSave(e) {
     e.preventDefault();
-    setSaving(true);
     setStatusMsg('');
     setErrorMsg('');
-
+    if (!fullName.trim()) return setErrorMsg(t('Enter your name.', 'আপনার নাম লিখুন।'));
+    setSaving(true);
     try {
-      const trimmedName = fullName.trim();
-      if (trimmedName) {
-        const { error: authErr } = await supabase.auth.updateUser({
-          data: { full_name: trimmedName },
-        });
-        if (authErr) throw authErr;
-
-        await supabase
-          .from('profiles')
-          .update({ full_name: trimmedName })
-          .eq('id', user.id);
-      }
-
-      if (newPassword) {
-        if (newPassword.length < 8) {
-          throw new Error('New password must be at least 8 characters.');
-        }
-        const { error: passErr } = await supabase.auth.updateUser({
-          password: newPassword,
-        });
-        if (passErr) throw passErr;
-        setNewPassword('');
-      }
-
-      setStatusMsg('Profile updated.');
+      await authService.updateProfile({
+        userId: user.id,
+        fullName: fullName.trim() === user.name ? undefined : fullName,
+        password: newPassword,
+      });
+      setNewPassword('');
+      await refresh();
+      setName(null);
+      setStatusMsg(t('Profile updated.', 'প্রোফাইল আপডেট হয়েছে।'));
     } catch (err) {
-      setErrorMsg(err?.message || 'Could not update profile.');
+      setErrorMsg(err?.message || t('Could not update profile.', 'প্রোফাইল আপডেট করা যায়নি।'));
     } finally {
       setSaving(false);
     }
   }
 
-  const openCount = orders.filter(isOpen).length;
-  const shown = orders.filter(ORDER_TABS.find((t) => t.key === tab).test);
-  const firstName = (user?.name || '').split(' ')[0];
-
+  const customer = user.role === 'customer';
+  const orders = customer ? db.orders.filter(o => o.userId === user.id) : [];
+  const tabs = [
+    { key: 'all', label: t('All orders', 'সব অর্ডার'), test: () => true },
+    { key: 'open', label: t('Open', 'চলমান'), test: isOpen },
+    { key: 'delivered', label: t('Delivered', 'পৌঁছেছে'), test: o => o.status === 'delivered' },
+  ];
+  const shown = orders.filter(tabs.find(option => option.key === tab).test);
+  const firstName = user.name?.split(' ')[0];
   const tiles = [
-    { to: '#orders', title: 'Your orders', text: ordersLoading ? 'Loading orders…' : `${orders.length} placed · ${openCount} on the way` },
-    { to: '#security', title: 'Login & security', text: 'Change your name or password' },
-    ...(role === 'customer' ? [{ to: '/cart', title: 'Your cart', text: itemCount ? `${itemCount} ${itemCount === 1 ? 'book' : 'books'} · ${formatBDT(subtotal)}` : 'Your cart is empty' }] : []),
-    { to: '/books', title: 'Browse the stalls', text: 'Find your next book by genre, author or ISBN' },
-    ...(role === 'admin' ? [{ to: '/admin', title: 'Store admin', text: 'Orders, stock and the catalogue', admin: true }] : []),
+    { to: '#security', title: t('Login & security', 'লগইন ও নিরাপত্তা'), text: t('Change your name or password', 'নাম বা পাসওয়ার্ড বদলান') },
+    ...(customer ? [
+      { to: '/orders', title: t('Your orders', 'আপনার অর্ডার'), text: t('Track orders, view receipts and manage returns', 'অর্ডার ট্র্যাক করুন, রসিদ দেখুন ও ফেরতের আবেদন করুন') },
+      { to: '/cart', title: t('Your cart', 'আপনার কার্ট'), text: t('Review your cart and check out', 'কার্ট দেখুন ও অর্ডার করুন') },
+      { to: '/wishlist', title: t('Wishlist', 'পছন্দের বই'), text: t('View saved books', 'সংরক্ষিত বই দেখুন') },
+    ] : []),
+    { to: '/notifications', title: t('Notifications', 'বিজ্ঞপ্তি'), text: t('Read your updates', 'নতুন খবর দেখুন') },
+    { to: '/books', title: t('Browse the stalls', 'স্টল ঘুরুন'), text: t('Find books by genre, author or ISBN', 'ধরন, লেখক বা ISBN দিয়ে বই খুঁজুন') },
+    ...(user.role === 'admin' ? [{ to: '/admin', title: t('Store admin', 'দোকান পরিচালনা'), text: t('Orders, stock and catalogue', 'অর্ডার, মজুত ও বইয়ের তালিকা'), admin: true }] : []),
   ];
 
   return (
     <>
-      <title>Your Account — Bookopedia</title>
+      <title>{t('Your account', 'আপনার অ্যাকাউন্ট')} — Bookopedia</title>
       <section className="section">
         <div className="container acct">
           <header className="acct__head">
-            <h1>{firstName ? `Hello, ${firstName}` : 'Your account'}</h1>
+            <h1>{firstName ? t('Hello, ', 'স্বাগতম, ') + firstName : t('Your account', 'আপনার অ্যাকাউন্ট')}</h1>
             <p className="board__lede">
-              Signed in as <strong>{user?.email}</strong>{role === 'admin' ? ' · Admin' : ''}
+              {t('Signed in as', 'লগইন করেছেন')} <strong>{user.email}</strong>{user.role === 'admin' && t(' · Admin', ' · অ্যাডমিন')}
             </p>
           </header>
 
-          <nav aria-label="Account sections">
+          <nav aria-label={t('Account sections', 'অ্যাকাউন্টের বিভাগ')}>
             <ul className="acct-tiles">
-              {tiles.map((t) => (
-                <li key={t.title}>
-                  {t.to.startsWith('#') ? (
-                    <a className={`acct-tile${t.admin ? ' acct-tile--admin' : ''}`} href={t.to}>
-                      <span className="acct-tile__title">{t.title}</span>
-                      <span className="acct-tile__text">{t.text}</span>
-                    </a>
-                  ) : (
-                    <Link className={`acct-tile${t.admin ? ' acct-tile--admin' : ''}`} to={t.to}>
-                      <span className="acct-tile__title">{t.title}</span>
-                      <span className="acct-tile__text">{t.text}</span>
-                    </Link>
-                  )}
+              {tiles.map(tile => (
+                <li key={tile.to}>
+                  <Link className={tile.admin ? 'acct-tile acct-tile--admin' : 'acct-tile'} to={tile.to} reloadDocument={tile.to.startsWith('#')}>
+                    <span className="acct-tile__title">{tile.title}</span>
+                    <span className="acct-tile__text">{tile.text}</span>
+                  </Link>
                 </li>
               ))}
             </ul>
           </nav>
 
-          <section id="orders" className="acct__section" aria-labelledby="orders-title">
-            <h2 id="orders-title" className="acct__title">Your orders</h2>
-            <div className="seg" role="group" aria-label="Filter orders">
-              {ORDER_TABS.map((t) => (
-                <button key={t.key} type="button" className="seg__btn" aria-pressed={tab === t.key} onClick={() => setTab(t.key)}>
-                  {t.label} <span className="num">({orders.filter(t.test).length})</span>
-                </button>
-              ))}
-            </div>
-            {ordersError && <p className="form-alert form-alert--error" role="alert">{ordersError}</p>}
-            {ordersLoading ? (
-              <p className="lane__status">Loading your orders…</p>
-            ) : shown.length === 0 ? (
-              <p className="board__lede">
-                {orders.length === 0 ? 'No orders placed yet. ' : 'No orders here. '}
-                <Link className="link-paint" to="/books">Browse books</Link>
-              </p>
-            ) : (
-              <ul className="acct-orders">
-                {shown.map((order) => <OrderCard key={order.order_id} order={order} />)}
-              </ul>
-            )}
-          </section>
+          {customer && (
+            <section id="orders" className="acct__section" aria-labelledby="orders-title">
+              <h2 id="orders-title" className="acct__title">{t('Order history', 'অর্ডারের ইতিহাস')}</h2>
+              <Link className="link-paint" to="/orders">{t('Manage orders and view receipts', 'অর্ডার পরিচালনা করুন ও রসিদ দেখুন')}</Link>
+              <div className="seg" role="group" aria-label={t('Filter orders', 'অর্ডার বাছাই')}>
+                {tabs.map(option => (
+                  <button key={option.key} type="button" className="seg__btn" aria-pressed={tab === option.key} onClick={() => setTab(option.key)}>
+                    {option.label} <span className="num">({orders.filter(option.test).length})</span>
+                  </button>
+                ))}
+              </div>
+              {shown.length === 0 ? (
+                <p className="board__lede">
+                  {t('No orders here.', 'এখানে কোনো অর্ডার নেই।')} <Link className="link-paint" to="/books">{t('Browse books', 'বই দেখুন')}</Link>
+                </p>
+              ) : (
+                <ul className="acct-orders">
+                  {shown.map(order => <OrderCard key={order.id} order={order} />)}
+                </ul>
+              )}
+            </section>
+          )}
 
           <section id="security" className="acct__section" aria-labelledby="security-title">
-            <h2 id="security-title" className="acct__title">Login &amp; security</h2>
+            <h2 id="security-title" className="acct__title">{t('Login & security', 'লগইন ও নিরাপত্তা')}</h2>
             {statusMsg && <p className="form-alert form-alert--ok" role="status">{statusMsg}</p>}
             {errorMsg && <p className="form-alert form-alert--error" role="alert">{errorMsg}</p>}
 
             <form className="board__form acct__form" onSubmit={handleProfileSave}>
               <div className="field">
-                <label className="field__label" htmlFor="dash-email">Email</label>
+                <label className="field__label" htmlFor="dash-email">{t('Email', 'ইমেইল')}</label>
                 <input id="dash-email" className="field__input" type="email" value={user?.email || ''} readOnly />
               </div>
 
               <div className="field">
-                <label className="field__label" htmlFor="dash-name">Full name</label>
+                <label className="field__label" htmlFor="dash-name">{t('Full name', 'পুরো নাম')}</label>
                 <input
                   id="dash-name"
                   className="field__input"
                   type="text"
                   autoComplete="name"
+                  required maxLength={100}
                   value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
+                  onChange={(e) => setName(e.target.value)}
                 />
               </div>
 
               <div className="field">
-                <label className="field__label" htmlFor="dash-password">New password (optional)</label>
+                <label className="field__label" htmlFor="dash-password">{t('New password (optional)', 'নতুন পাসওয়ার্ড (ঐচ্ছিক)')}</label>
                 <input
                   id="dash-password"
                   className="field__input"
@@ -234,16 +188,17 @@ export default function UserDashboard() {
                   autoComplete="new-password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="Leave blank to keep current"
+                  minLength={8} maxLength={72}
+                  placeholder={t('Leave blank to keep current', 'বদলাতে না চাইলে ফাঁকা রাখুন')}
                 />
               </div>
 
               <div className="acct__form-actions">
                 <button className="btn btn--red" type="submit" disabled={saving}>
-                  {saving ? 'Saving…' : 'Save changes'}
+                  {saving ? t('Saving…', 'সংরক্ষণ হচ্ছে…') : t('Save changes', 'সংরক্ষণ করুন')}
                 </button>
                 <button className="btn" type="button" onClick={logout}>
-                  Sign out
+                  {t('Sign out', 'সাইন আউট')}
                 </button>
               </div>
             </form>

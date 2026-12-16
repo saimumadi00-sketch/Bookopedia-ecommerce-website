@@ -17,7 +17,7 @@ export default function Analytics() {
   const [interval, setIntervalType] = useState('daily');
   if (user?.role !== 'admin' || user.suspended) return null;
 
-  const r = analyticsReport(db, interval);
+  const r = analyticsReport({...db, orders: db.orders.filter(order => !order.admin)}, interval);
   const locale = lang === 'bn' ? 'bn-BD' : 'en-BD';
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
   const money = value => '৳' + number.format(value);

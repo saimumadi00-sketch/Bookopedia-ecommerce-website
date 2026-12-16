@@ -37,6 +37,17 @@ test('statusLabel shows checkout\'s confirmed as Pending', () => {
   assert.equal(statusLabel('SHIPPED'), 'Shipped');
 });
 
+test('returns and cancellations keep their own labels, actions and sales treatment', () => {
+  const orders = ['cancelled', 'requested', 'approved', 'rejected', 'refunded']
+    .map(order_status => ({ order_status, total_amount: 10 }));
+  assert.deepEqual(orders.map(o => statusLabel(o.order_status)), [
+    'Cancelled', 'Return requested', 'Return approved', 'Return rejected', 'Refunded',
+  ]);
+  assert.deepEqual(orders.map(o => nextStatus(o.order_status)), [null, null, 'refunded', null, null]);
+  assert.deepEqual(orders.map(isOpen), [false, true, true, false, false]);
+  assert.deepEqual(salesSummary(orders, []), { revenue: 30, orders: 5, open: 2, lowStock: 0 });
+});
+
 test('salesSummary counts revenue, open orders and low stock', () => {
   const orders = [
     { total_amount: '500.50', order_status: 'confirmed' },

@@ -33,21 +33,28 @@ export function purchased(orders, userId, bookId) {
     && o.items.some(item => item.bookId === bookId))
 }
 
-export function shelves(books, orders, user, current, now = Date.now()) {
+export function shelves(books, orders, user, current, now = Date.now(), allSales = orders) {
   const sales = new Map(), pairs = new Map(), genres = new Map(), owned = new Set()
   const count = (map, key, n) => map.set(key, (map.get(key) || 0) + n)
   const byId = new Map(books.map(b => [b.id, b]))
   const recent = (user?.recent || []).map(id => byId.get(id)).filter(Boolean)
   for (const book of recent) count(genres, book.genre, 1)
-  for (const order of orders) {
-    if (['cancelled', 'approved', 'refunded'].includes(order.status)) continue
+  const active = order => !['cancelled', 'approved', 'refunded'].includes(order.status)
+  for (const order of allSales) {
+    if (!active(order)) continue
     const together = current && order.items.some(i => i.bookId === current.id)
     for (const item of order.items) {
       const book = byId.get(item.bookId)
       if (!book) continue
       if (Date.parse(order.date) >= now - 30 * 86400000) count(sales, book.id, item.qty)
       if (together) count(pairs, book.id, 1)
-      if (order.userId === user?.id) {
+    }
+  }
+  for (const order of orders) {
+    if (!user?.id || order.userId !== user.id || !active(order)) continue
+    for (const item of order.items) {
+      const book = byId.get(item.bookId)
+      if (book) {
         owned.add(book.id)
         count(genres, book.genre, 3)
       }

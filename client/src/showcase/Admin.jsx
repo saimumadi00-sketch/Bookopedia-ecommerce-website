@@ -1,21 +1,20 @@
 import { useState } from 'react'
 import { formatBDT } from '../data/catalogue.js'
 import { useStore } from './store.jsx'
-import { transition } from './commerce.js'
-import { columns, importBooks, log, saveBook } from './adminInventory.js'
+import { columns, parseBooks } from './adminInventory.js'
 import { matches } from './browse.js'
 import './admin.css'
 
 const date = iso => new Date(iso).toLocaleString()
 const values = form => Object.fromEntries(new FormData(form))
 
-function NumberField({ name, label, value = 0, min = 0, max = Number.MAX_SAFE_INTEGER }) {
-  return <label>{label || name}<input required name={name} type="number" min={min} max={max} defaultValue={value} /></label>
+function NumberField({ name, label, value = 0, min = 0, step = 1, max = 2147483647 }) {
+  return <label>{label || name}<input required name={name} type="number" step={step} min={min} max={max} defaultValue={value} /></label>
 }
 
 function OrderInfo({ order }) {
   return <details>
-    <summary>{order.id} · {date(order.date)} · {order.status} · {formatBDT(order.total)}</summary>
+    <summary>{order.code} {order.admin && <span className="pill pill--admin">Admin</span>} · {date(order.date)} · {order.status} · {formatBDT(order.total)}</summary>
     {order.items.map(item => <p key={item.bookId}>{item.qty} × {item.title} · {formatBDT(item.price)} each</p>)}
     <p>{order.address} · {order.region} · {order.phone}</p>
     <p>{order.payment} · {order.paid ? 'Paid' : 'Unpaid'} · Delivery {formatBDT(order.delivery)} · Discount {formatBDT(order.discount)} {order.coupon}</p>
@@ -24,7 +23,7 @@ function OrderInfo({ order }) {
 }
 
 function Orders() {
-  const { db, user, update, t } = useStore()
+  const { db, run, t } = useStore()
   const [filter, setFilter] = useState('')
   const [query, setQuery] = useState('')
   const actions = {
@@ -36,7 +35,7 @@ function Orders() {
   }
   const names = new Map(db.users.map(u => [u.id, u.name]))
   const orders = db.orders.filter(o => (!filter || o.status === filter) &&
-    (o.id + ' ' + names.get(o.userId)).toLowerCase().includes(query.trim().toLowerCase()))
+    (o.code + ' ' + names.get(o.userId)).toLowerCase().includes(query.trim().toLowerCase()))
   return <>
     <label>{t('Find a receipt or customer','রসিদ বা ক্রেতা খুঁজুন')}
       <input type="search" value={query} onChange={e => setQuery(e.target.value)} />
@@ -52,12 +51,12 @@ function Orders() {
       <strong>{names.get(o.userId)} · {o.status} · {formatBDT(o.total)}</strong>
       <OrderInfo order={o} />
       {o.reason && <p>{o.reason}</p>}
-      {actions[o.status] && <form className="show-row" key={o.status} onSubmit={e => {
+      {actions[o.status] && <form className="show-row" key={o.status} onSubmit={async e => {
         e.preventDefault()
         const status = e.nativeEvent.submitter.value
         const note = values(e.currentTarget).note?.trim()
         const reason = note ? [o.reason, note].filter(Boolean).join(' · ') : ''
-        update(d => transition(d, o.id, status, user.id, reason))
+        await run('store_transition', { p_order: o.id, p_status: status, p_reason: reason || '' })
       }}>
         {o.status === 'requested' && <label>{t('Decision note', 'সিদ্ধান্তের কারণ')}<input name="note" /></label>}
         {actions[o.status].map(([status, label]) => <button key={status} value={status} className="btn btn--red">{label}</button>)}
@@ -67,7 +66,7 @@ function Orders() {
 }
 
 function BookForm({ book, close }) {
-  const { update, user, notify, t } = useStore()
+  const { run, notify, t } = useStore()
   const [cover, setCover] = useState(book?.cover || '')
   const [busy, setBusy] = useState(false)
   async function upload(file) {
@@ -90,16 +89,14 @@ function BookForm({ book, close }) {
       setBusy(false)
     }
   }
-  return <form className="show-card show-stack" onSubmit={e => {
+  return <form className="show-card show-stack" onSubmit={async e => {
     e.preventDefault()
     const { reason, ...fields } = values(e.currentTarget)
-    if (update(d => {
-      const current = book && d.books.find(b => b.id === book.id)
-      if (book && (current?.stock !== book.stock || current.archived !== book.archived)) {
-        throw Error('Stock or availability changed. Cancel and reopen this book to review it.')
-      }
-      saveBook(d, user.name, { ...fields, cover, archived: book?.archived ?? false }, book?.id, reason)
-    })) close()
+    const result = await run('store_save_books', {
+      p_books: [{ ...fields, cover }], p_id: book?.id ?? null,
+      p_stock: book?.stock ?? null, p_archived: book?.archived ?? null, p_reason: reason || '',
+    })
+    if (result.ok) close()
   }}>
     <h3>{book ? t('Edit / restock', 'সম্পাদনা / মজুত') : t('Add book', 'বই যোগ করুন')}</h3>
     <div className="admin-fields">
@@ -107,7 +104,7 @@ function BookForm({ book, close }) {
         <input name={key} required defaultValue={book?.[key]} />
       </label>)}
       <NumberField name="year" value={book?.year ?? new Date().getFullYear()} min={1} max={9999} />
-      <NumberField name="price" label="Price (৳)" value={book?.price ?? ''} min={1} />
+      <NumberField name="price" label="Price (৳)" value={book?.price ?? ''} min={0.01} step={0.01} max={99999999.99} />
       <NumberField name="stock" label="Stock after adjustment" value={book?.stock} />
       <NumberField name="threshold" label="Low stock threshold" value={book?.threshold ?? 5} />
       {book && <label>{t('Stock change reason', 'মজুত পরিবর্তনের কারণ')}<input name="reason" /></label>}
@@ -123,7 +120,7 @@ function BookForm({ book, close }) {
 }
 
 function Inventory() {
-  const { db, user, update, notify, t } = useStore()
+  const { db, run, notify, t } = useStore()
   const [editing, setEditing] = useState(null)
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('all')
@@ -132,8 +129,9 @@ function Inventory() {
     if (file.size > 1000000) return notify('Choose a CSV up to 1 MB')
     try {
       const csv = await file.text()
-      let count
-      if (update(d => { count = importBooks(d, user.name, csv) })) notify(t(`Imported ${count} books`, `${count}টি বই যোগ হয়েছে`))
+      const books = parseBooks(csv)
+      const count = books.length
+      if ((await run('store_save_books', { p_books: books })).ok) notify(t(`Imported ${count} books`, `${count}টি বই যোগ হয়েছে`))
     } catch (error) { notify(error.message) }
   }
   const books = db.books.filter(b => matches(b, query) && (filter === 'all' ||
@@ -166,9 +164,8 @@ function Inventory() {
           <td>{b.stock} {b.archived ? t('Archived', 'আর্কাইভ') : b.stock <= b.threshold && <strong>{t('Low', 'কম')}</strong>}</td>
           <td><div className="show-row">
             <button className="btn btn--sm" onClick={() => setEditing(b)}>{t('Edit / restock', 'সম্পাদনা / মজুত')}</button>
-            <button className="btn btn--sm" onClick={() => update(d => {
-              const current = d.books.find(item => item.id === b.id)
-              saveBook(d, user.name, { ...current, archived: !b.archived }, b.id)
+            <button className="btn btn--sm" onClick={() => run('store_archive_book', {
+              p_id: b.id, p_archived: !b.archived,
             })}>
               {b.archived ? t('Restore', 'ফিরিয়ে আনুন') : t('Archive', 'আর্কাইভ')}
             </button>
@@ -181,10 +178,10 @@ function Inventory() {
 }
 
 function Customers() {
-  const { db, user, update, t } = useStore()
+  const { db, run, t } = useStore()
   const [query, setQuery] = useState('')
   const customers = db.users.filter(u => u.role === 'customer' &&
-    [u.name, u.email, u.id].some(field => field.toLowerCase().includes(query.trim().toLowerCase())))
+    [u.name, u.email, u.id].some(field => (field || '').toLowerCase().includes(query.trim().toLowerCase())))
   return <>
     <label>{t('Search by name, email or ID', 'নাম, ইমেইল বা আইডি খুঁজুন')}
       <input type="search" value={query} onChange={e => setQuery(e.target.value)} />
@@ -196,11 +193,8 @@ function Customers() {
       return <article key={customer.id} className="show-card show-stack">
         <div className="show-row">
           <strong>{customer.name} · {customer.email}</strong>
-          <button className="btn btn--sm" onClick={() => update(d => {
-            const target = d.users.find(u => u.id === customer.id && u.role === 'customer')
-            if (!target) throw Error('Customer unavailable')
-            target.suspended = !target.suspended
-            log(d, user.name, `${target.suspended ? 'Suspended' : 'Reactivated'} ${target.email}`)
+          <button className="btn btn--sm" onClick={() => run('store_suspend_customer', {
+            p_id: customer.id, p_suspended: !customer.suspended,
           })}>{customer.suspended ? t('Reactivate', 'সক্রিয় করুন') : t('Suspend', 'স্থগিত করুন')}</button>
         </div>
         <p>{orders.length} {t('orders', 'অর্ডার')} · {paid.length} {t('paid', 'পরিশোধিত')} · {formatBDT(paid.reduce((sum, o) => sum + o.total, 0))}</p>
@@ -213,26 +207,19 @@ function Customers() {
 }
 
 function Coupons() {
-  const { db, user, update, t } = useStore()
+  const { db, run, t } = useStore()
   const [editing, setEditing] = useState(null)
   const [type, setType] = useState('percent')
-  function save(e) {
+  async function save(e) {
     e.preventDefault()
     const fields = values(e.currentTarget)
     const code = fields.code.trim().toUpperCase()
-    if (update(d => {
-      if (!code) throw Error('Enter a coupon code')
-      const current = d.coupons.find(c => c.code.toUpperCase() === code)
-      if (!editing && current) throw Error('Coupon code already exists')
-      if (editing && !current) throw Error('Coupon no longer exists')
-      const coupon = { code, type, value: Number(fields.value || 0), min: Number(fields.min),
+    const form = e.currentTarget
+    const coupon = { code, type, value: Number(fields.value || 0), min: Number(fields.min),
         limit: Number(fields.limit), cap: Number(fields.cap || 0), genre: fields.genre,
         expires: fields.expires, first: !!fields.first, active: !!fields.active }
-      if (current) Object.assign(current, coupon)
-      else d.coupons.unshift(coupon)
-      log(d, user.name, `${current ? 'Updated' : 'Created'} ${code} · ${coupon.active ? 'active' : 'inactive'} · per customer: ${coupon.limit || 'unlimited'}`)
-    })) {
-      e.currentTarget.reset()
+    if ((await run('store_save_coupon', { p_config: coupon, p_edit: !!editing })).ok) {
+      form.reset()
       setEditing(null)
       setType('percent')
     }
@@ -274,14 +261,13 @@ function Coupons() {
 }
 
 function Delivery() {
-  const { db, user, update, notify, t } = useStore()
-  return <form className="show-stack show-card" onSubmit={e => {
+  const { db, run, notify, t } = useStore()
+  return <form className="show-stack show-card" onSubmit={async e => {
     e.preventDefault()
     const { inside, outside, free } = values(e.currentTarget)
-    if (update(d => {
-      Object.assign(d.settings, { inside: +inside, outside: +outside, free: +free })
-      log(d, user.name, `Delivery inside ৳${inside}, outside ৳${outside}, free from ৳${free}`)
-    })) notify(t('Delivery settings saved', 'ডেলিভারি সেটিংস সংরক্ষিত'))
+    if ((await run('store_save_delivery', {
+      p_inside: +inside, p_outside: +outside, p_free: +free,
+    })).ok) notify(t('Delivery settings saved', 'ডেলিভারি সেটিংস সংরক্ষিত'))
   }}>
     <div className="admin-fields">
       <NumberField name="inside" label={t('Inside Dhaka (৳)', 'ঢাকার ভিতরে (৳)')} value={db.settings.inside} />
@@ -304,7 +290,7 @@ function Audit() {
 }
 
 export default function Admin() {
-  const { user, t } = useStore()
+  const { user, t, busy } = useStore()
   const [index, setIndex] = useState(0)
   if (user?.role !== 'admin' || user.suspended) return null
   const panels = [
@@ -322,6 +308,6 @@ export default function Admin() {
       <button key={i} aria-pressed={index === i} className={index === i ? 'btn btn--sm btn--red' : 'btn btn--sm'} onClick={() => setIndex(i)}>{label}</button>
     )}</div>
     <h2>{heading}</h2>
-    <Panel />
+    <fieldset className="show-stack" disabled={busy}><Panel /></fieldset>
   </section>
 }

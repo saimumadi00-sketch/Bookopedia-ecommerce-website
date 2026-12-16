@@ -116,3 +116,16 @@
   .show-top,.show-bottom,.show-toast,.showcase .skip-link { display:none; }
   .show-main { padding:0; }
 }
+
+.showcase .site-header__inner { gap: .45rem 1rem; padding-block: 1rem; }
+.showcase .site-header__auth { margin-left:auto; gap:.6rem 1rem; }
+.showcase .site-nav { gap:1rem; flex-wrap:wrap; }
+.showcase .site-nav a { white-space:nowrap; }
+.showcase .site-footer, .showcase .cloth, .showcase .lane--green { color:#fff; }
+.showcase .site-footer .wordmark { color:#fff; }
+.showcase .btn--red { color:#fff; }
+.showcase .site-header__inner button { min-height:36px; }
+@media(max-width:640px) {
+  .showcase .site-header__auth { margin:0; gap:.3rem .85rem; }
+  .showcase .site-nav { gap:.1rem .85rem; }
+}
