@@ -34,15 +34,20 @@ Deno.serve(async (req) => {
   });
   const { data: { user }, error: authError } = await supabase.auth.getUser(token);
   if (authError || !user) return json({ error: 'Sign in required' }, 401);
+  const { data: role, error: roleError } = await supabase.rpc('store_role');
+  if (roleError) return json({ error: 'Cannot verify account' }, 500);
+  if (role !== 'customer') return json({ error: 'Active customer account required' }, 403);
   const { data: order, error } = await supabase
     .from('orders')
     .select('*, order_items (*)')
     .eq('purchase_code', purchase_code)
     .eq('user_id', user.id)
     .maybeSingle();
-  if (error) return json({ error: error.message }, 500);
+  if (error) return json({ error: 'Cannot load invoice' }, 500);
   if (!order) return json({ error: 'Order not found' }, 404);
-  if (!order.customer_email) return json({ error: 'Order has no email' }, 422);
+  if (!user.email || order.customer_email?.toLowerCase() !== user.email.toLowerCase()) {
+    return json({ error: 'Invoice email does not match your account' }, 422);
+  }
 
   // One email per order: claim it atomically; the service role is needed because users cannot update orders.
   const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
@@ -52,12 +57,13 @@ Deno.serve(async (req) => {
     .eq('order_id', order.order_id)
     .is('invoice_sent_at', null)
     .select('order_id');
-  if (claimError) return json({ error: claimError.message }, 500);
+  if (claimError) return json({ error: 'Cannot reserve invoice' }, 500);
   if (!claimed?.length) return json({ sent: false, reason: 'already sent' });
   const release = () => admin.from('orders').update({ invoice_sent_at: null }).eq('order_id', order.order_id);
 
   const site = Deno.env.get('SITE_URL') ?? 'https://bookopedia-blue.vercel.app';
-  const link = `${site}/receipt/${encodeURIComponent(order.purchase_code)}`;
+  const link = `${site.replace(/\/$/, '')}/receipt/${encodeURIComponent(order.purchase_code)}`;
+  const subtotal = order.order_items.reduce((sum: number, item: { subtotal: number }) => sum + Number(item.subtotal), 0);
   const rows = (order.order_items ?? [])
     .map(
       (it: any) =>
@@ -72,11 +78,15 @@ Deno.serve(async (req) => {
   <table width="100%" cellpadding="6" style="border-collapse:collapse;border-top:1px solid #ddd;border-bottom:1px solid #ddd">
     <tr><th align="left">Book</th><th align="right">Qty</th><th align="right">Price</th><th align="right">Subtotal</th></tr>
     ${rows}
+    <tr><td colspan="3" align="right">Subtotal</td><td align="right">${bdt(subtotal)}</td></tr>
+    <tr><td colspan="3" align="right">Discount ${esc(order.coupon)}</td><td align="right">−${bdt(order.discount)}</td></tr>
+    <tr><td colspan="3" align="right">Delivery ${order.region ? '(' + esc(order.region) + ' Dhaka)' : ''}</td><td align="right">${bdt(order.delivery)}</td></tr>
     <tr><td colspan="3" align="right"><strong>Total</strong></td><td align="right"><strong>${bdt(order.total_amount)}</strong></td></tr>
   </table>
-  <p>Payment: ${order.payment_method === 'online' ? 'Simulated payment (no money charged)' : `Cash on delivery (${esc(order.payment_status)})`}<br>
+  <p>Order status: ${esc(order.order_status)}<br>
+  Payment: ${order.payment_method === 'online' ? esc(order.provider || 'Online') + ' (simulated)' : 'Cash on delivery'} · ${order.payment_status === 'refunded' ? 'Refunded (simulated)' : esc(order.payment_status)}<br>
   Deliver to: ${esc(order.shipping_address)}</p>
-  <p><a href="${link}">View or print your invoice</a></p>
+  <p><a href="${esc(link)}">View or print your invoice</a></p>
   <p style="color:#777;font-size:12px">Bookopedia</p>
 </div>`;
 
@@ -90,17 +100,14 @@ Deno.serve(async (req) => {
     },
     body: JSON.stringify({
       from: Deno.env.get('INVOICE_FROM') ?? 'Bookopedia <onboarding@resend.dev>',
-      to: [order.customer_email],
+      to: [user.email],
       subject: `Your Bookopedia invoice ${order.purchase_code}`,
       html,
     }),
-  }).catch(async (err) => {
+  }).catch(() => null);
+  if (!res?.ok) {
     await release();
-    throw err;
-  });
-  if (!res.ok) {
-    await release();
-    return json({ error: 'Email provider rejected the invoice' }, 502);
+    return json({ error: 'Invoice delivery failed' }, 502);
   }
 
   return json({ sent: true });

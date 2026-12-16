@@ -1,0 +1,4 @@
+.home-stalls .stall { text-decoration: none; overflow-wrap: anywhere; }
+.home-stalls .stall__board { flex: 1; }
+.home-stalls .stall__banner { clip-path: none; height: auto; padding: .7rem; font-weight: 700; }
+.home-stalls + .counter img.item__cover { width: 100%; object-fit: cover; padding: 0; }

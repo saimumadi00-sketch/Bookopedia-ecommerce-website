@@ -3,7 +3,7 @@ import { Link, Outlet, useLocation } from 'react-router';
 import { LazyMotion, MotionConfig, domAnimation } from 'motion/react';
 import Bunting from './Bunting.jsx';
 import { useAuth } from '../lib/auth.jsx';
-import { useCart } from '../lib/cart.jsx';
+import { useStore } from '../showcase/store.jsx';
 
 function Wordmark({ as = 'link', className = '' }) {
   const mark = (
@@ -18,84 +18,63 @@ function Wordmark({ as = 'link', className = '' }) {
   return <Link to="/" className={`wordmark ${className}`} aria-label="Bookopedia home">{mark}Bookopedia</Link>;
 }
 
-function Account() {
-  const { user, role, ready, logout } = useAuth();
-  const { itemCount } = useCart();
-  if (!ready) return <div className="site-header__auth" aria-hidden="true" />;
-  if (user) {
-    const firstName = user.name?.trim()?.split(/\s+/)[0] || user.email;
-    return (
-      <div className="site-header__auth">
-        {role === 'customer' && <Link to="/cart" className="link-paint">
-          Cart{itemCount > 0 ? ` (${itemCount})` : ''}
-        </Link>}
-        <Link to="/dashboard" className="link-paint">Dashboard</Link>
-        {role === 'admin' && (
-          <Link to="/admin" className="link-paint">Admin</Link>
-        )}
-        <span className="site-header__user">Signed in as <strong>{firstName}</strong></span>
-        <button type="button" className="link-paint link-paint--button" onClick={logout}>Sign out</button>
-      </div>
-    );
-  }
-  return (
-    <div className="site-header__auth">
-      <Link to="/login" className="link-paint">Sign in</Link>
-      <Link to="/register" className="btn btn--red btn--sm">Create account</Link>
-    </div>
-  );
-}
-
 export default function Layout() {
-  const { pathname, hash } = useLocation();
+  const {pathname,hash} = useLocation();
+  const {user:account,logout} = useAuth();
+  const {db,user,loaded,error,refresh,dark,setDark,lang,setLang,t,notify} = useStore();
+  const count = user?.cart.reduce((sum,line) => sum + line.qty,0) || 0;
+  const unread = db.notifications.filter(n => !n.read).length;
+  const authPage = ['/login','/register','/forgot-password','/reset-password'].includes(pathname);
+  const panel = /^\/(books|cart|orders|wishlist|notifications|analytics|admin|checkout)(\/|$)/.test(pathname);
   useEffect(() => {
     if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();
-    else window.scrollTo(0, 0);
-  }, [pathname, hash]);
+    else window.scrollTo(0,0);
+  },[pathname,hash,loaded]);
 
-  return (
-    <LazyMotion features={domAnimation} strict>
-    <MotionConfig reducedMotion="user">
-      <a className="skip-link" href="#main">Skip to content</a>
-
-      <header className="site-header">
-        <Bunting className="site-header__bunting" />
-        <div className="container">
-          <div className="signboard site-header__inner">
-            <Wordmark />
-            <nav aria-label="Main" className="site-nav">
-              <Link to="/books">Browse books</Link>
-              <Link to="/#stalls">Genres</Link>
-              <Link to="/#ordering">How ordering works</Link>
-              <a href="/showcase">Showcase</a>
-            </nav>
-            <Account />
+  return <LazyMotion features={domAnimation} strict><MotionConfig reducedMotion="user">
+    <a className="skip-link" href="#main">{t('Skip to content','মূল অংশে যান')}</a>
+    <header className="site-header">
+      <Bunting className="site-header__bunting" />
+      <div className="container">
+        <div className="signboard site-header__inner">
+          <Wordmark />
+          <nav className="site-nav" aria-label="Main">
+            <Link to="/books">{t('Books','বই')}</Link>
+            <Link to="/#stalls">{t('Genres','ধরন')}</Link>
+            {user?.role === 'customer' && <>
+              <Link to="/wishlist">{t('Wishlist','পছন্দ')}</Link>
+              <Link to="/orders">{t('Orders','অর্ডার')}</Link>
+              <Link to="/cart">{t('Cart','কার্ট')} ({count})</Link>
+            </>}
+            {user?.role === 'admin' && <>
+              <Link to="/admin">{t('Admin','অ্যাডমিন')}</Link>
+              <Link to="/analytics">{t('Analytics','বিশ্লেষণ')}</Link>
+            </>}
+            {user && <Link to="/notifications">{t('Notifications','বিজ্ঞপ্তি')} {unread ? '('+unread+')' : ''}</Link>}
+          </nav>
+          <div className="site-header__auth">
+            {account ? <>
+              <Link to="/dashboard">{t('Dashboard','অ্যাকাউন্ট')}</Link>
+              <button className="link-paint link-paint--button" onClick={() => logout().catch(err => notify(err.message))}>{t('Sign out','লগ আউট')}</button>
+            </> : <>
+              <Link to="/login">{t('Sign in','লগইন')}</Link>
+              <Link to="/register" className="btn btn--red btn--sm">{t('Create account','নিবন্ধন')}</Link>
+            </>}
+            <button className="link-paint link-paint--button" onClick={() => setLang(lang==='en'?'bn':'en')}>{t('বাংলা','English')}</button>
+            <button className="link-paint link-paint--button" onClick={() => setDark(!dark)}>{dark?t('Light','লাইট'):t('Dark','ডার্ক')}</button>
           </div>
         </div>
-      </header>
-
-      <main id="main" tabIndex={-1}>
-        <Suspense
-          fallback={
-            <section className="section">
-              <div className="container"><p className="lane__status" role="status">Loading…</p></div>
-            </section>
-          }
-        >
-          <Outlet />
-        </Suspense>
-      </main>
-
-      <footer className="site-footer">
-        <div className="container site-footer__inner">
-          <Wordmark as="p" className="wordmark--footer" />
-          <p>
-            CSE327 Software Engineering project, North South University, Fall 2026.
-            Prices are in BDT. Card payments are simulated — no real card details are collected.
-          </p>
-        </div>
-      </footer>
-    </MotionConfig>
-    </LazyMotion>
-  );
+      </div>
+    </header>
+    <main id="main" tabIndex={-1} className={panel ? 'container show-main' : ''}>
+      {!authPage && !loaded ? <section className="container section">
+        {error ? <div role="alert"><p>{error}</p><button className="btn" onClick={refresh}>{t('Try again','আবার চেষ্টা করুন')}</button></div>
+          : <p role="status">{t('Loading books…','লোড হচ্ছে…')}</p>}
+      </section> : <Suspense fallback={<p role="status" className="lane__status">Loading…</p>}><Outlet /></Suspense>}
+    </main>
+    <footer className="site-footer"><div className="container site-footer__inner">
+      <Wordmark as="p" className="wordmark--footer" />
+      <p>{t('Prices in BDT. Pay cash on delivery. Online payments are simulated.','দাম টাকায়। ডেলিভারির সময় নগদে পরিশোধ করুন। অনলাইন পেমেন্ট সিমুলেটেড।')}</p>
+    </div></footer>
+  </MotionConfig></LazyMotion>;
 }

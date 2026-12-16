@@ -1,4 +1,5 @@
 import { m, useReducedMotion } from 'motion/react';
+import { normalStatus, ORDER_FLOW, statusLabel } from '../lib/orders.js';
 
 export const ORDER_STAGES = [
   { name: 'Pending', bn: 'অপেক্ষমাণ', cloth: 'var(--marigold)', ink: 'var(--ink)', text: 'Your order is placed, stock is reserved and your invoice is ready to view or print.' },
@@ -7,9 +8,15 @@ export const ORDER_STAGES = [
   { name: 'Delivered', bn: 'পৌঁছেছে', cloth: 'var(--green)', ink: 'var(--white)', text: 'The books are with you. Now you can rate and review them.' },
 ];
 
-// orders.order_status → flag index; a freshly placed order is 'confirmed', which is the Pending flag
-const STAGE_INDEX = { pending: 0, confirmed: 0, processing: 1, shipped: 2, delivered: 3 };
-export const stageIndex = (status) => STAGE_INDEX[String(status || '').toLowerCase()] ?? 0;
+const outcomes = {
+  cancelled: ['বাতিল', 'This order was cancelled.'],
+  requested: ['ফেরতের আবেদন', 'The store is reviewing your return request.'],
+  approved: ['ফেরত অনুমোদিত', 'Your return was approved. Your refund is pending.'],
+  rejected: ['আবেদন প্রত্যাখ্যাত', 'The store declined your return request.'],
+  refunded: ['টাকা ফেরত', 'Your payment was refunded.'],
+};
+const statuses = [...ORDER_FLOW, ...Object.keys(outcomes)];
+export const stageIndex = (status) => statuses.indexOf(normalStatus(status));
 
 // The order route hangs its flags in sequence: Pending first, Delivered last.
 const flagString = { hung: { transition: { staggerChildren: 0.22, delayChildren: 0.1 } } };
@@ -26,18 +33,25 @@ const flagStage = {
 export default function OrderFlags({ current = null, compact = false, label }) {
   const reduce = useReducedMotion();
   const tracking = current !== null;
+  const status = statuses[current];
+  const outcome = outcomes[status];
+  const stages = outcome ? [{
+    name: statusLabel(status), bn: outcome[0], text: outcome[1],
+    cloth: 'var(--indigo)', ink: 'var(--white)',
+  }] : ORDER_STAGES;
   return (
     <m.ol
       className={`flags${compact ? ' flags--compact' : ''}`}
       aria-label={label}
+      style={outcome ? { gridTemplateColumns: '1fr' } : undefined}
       variants={flagString}
       initial={reduce ? false : 'folded'}
       whileInView="hung"
       viewport={{ once: true, amount: 0.25 }}
     >
-      {ORDER_STAGES.map((s, i) => {
+      {stages.map((s, i) => {
         const ahead = tracking && i > current;
-        const here = tracking && i === current;
+        const here = tracking && (outcome || i === current);
         return (
           <m.li
             className={`flags__stage${ahead ? ' flags__stage--ahead' : ''}`}

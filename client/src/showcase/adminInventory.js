@@ -46,6 +46,12 @@ export function saveBook(db, actor, fields, id, reason) {
 }
 
 export function importBooks(db, actor, csv) {
+  const books = parseBooks(csv)
+  books.forEach(book => saveBook(db, actor, book))
+  return books.length
+}
+
+export function parseBooks(csv) {
   const rows = []
   let row = [], value = '', quoted = false, closed = false
   for (const char of csv.trim().replace(/\r\n?/g, '\n') + '\n') {
@@ -79,13 +85,12 @@ export function importBooks(db, actor, csv) {
       header.some(key => ![...columns, 'description', 'sample'].includes(key))) {
     throw Error('Check CSV headings and include at least one book')
   }
-  rows.forEach((values, index) => {
+  return rows.map((values, index) => {
     try {
       if (values.length !== header.length) throw Error('Wrong column count')
-      saveBook(db, actor, Object.fromEntries(header.map((key, i) => [key, values[i]])))
+      return Object.fromEntries(header.map((key, i) => [key, values[i]]))
     } catch (error) {
       throw Error(`Record ${index + 1}: ${error.message}`)
     }
   })
-  return rows.length
 }
