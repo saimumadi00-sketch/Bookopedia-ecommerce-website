@@ -12,7 +12,10 @@ export const nextStatus = (status) => ORDER_FLOW[ORDER_FLOW.indexOf(normalStatus
 export const isOpen = (order) => normalStatus(order.order_status) !== 'delivered';
 export const isLowStock = (book) => Number(book.stock_qty) <= Number(book.low_stock_threshold ?? 5);
 
-export function salesSummary(orders, books) {
+export const isOpenCustomerOrder = (order) => !order.placed_by_admin && isOpen(order);
+
+export function salesSummary(allOrders, books) {
+  const orders = allOrders.filter((order) => !order.placed_by_admin);
   return {
     revenue: orders.reduce((sum, o) => sum + Number(o.total_amount || 0), 0),
     orders: orders.length,

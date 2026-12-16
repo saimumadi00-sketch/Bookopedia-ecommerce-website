@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "arial",
+        "createdAt": "2026-12-08T07:12:26.137Z",
+        "reason": "Claude: HTML email in supabase/functions/send-invoice needs a web-safe font; email clients don't load web fonts"
+      }
+    ]
+  }
+}

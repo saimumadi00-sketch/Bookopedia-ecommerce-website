@@ -10,7 +10,7 @@ import { formatBDT, formatISBN } from '../data/catalogue.js';
 const PHONE_PATTERN = '\\+?[0-9][0-9 \\-]{6,18}[0-9]';
 
 export default function CheckoutPage() {
-  const { user } = useAuth();
+  const { user, role } = useAuth();
   const { items, subtotal, refreshCart, loaded, loading, error } = useCart();
   const navigate = useNavigate();
 
@@ -24,6 +24,7 @@ export default function CheckoutPage() {
 
   // Prefill the address and phone saved from the last order, without overwriting anything typed.
   useEffect(() => {
+    if (role !== 'customer') return;
     let active = true;
     cartService.fetchDeliveryDetails(user?.id).then((saved) => {
       if (!active || !saved) return;
@@ -33,12 +34,28 @@ export default function CheckoutPage() {
     return () => {
       active = false;
     };
-  }, [user?.id]);
+  }, [user?.id, role]);
 
   // Move focus to a new error so keyboard and screen-reader users land on it.
   useEffect(() => {
     if (errorMsg) errorRef.current?.focus();
   }, [errorMsg]);
+
+  // process_checkout refuses admins too; this only saves them filling in the form.
+  if (role === 'admin') {
+    return (
+      <>
+        <title>Checkout — Bookopedia</title>
+        <section className="section">
+          <div className="container cart-empty">
+            <h1>Checkout</h1>
+            <p className="board__lede">Store admins can&apos;t place orders in their own store. Sign in with a customer account to buy books.</p>
+            <Link className="btn btn--red" to="/admin">Go to store admin</Link>
+          </div>
+        </section>
+      </>
+    );
+  }
 
   if (!loaded || (error && items.length === 0)) {
     return (
@@ -109,7 +126,7 @@ export default function CheckoutPage() {
       cartService.sendInvoiceEmail(receipt.purchase_code).catch((err) => console.error('Invoice email failed:', err));
 
       await refreshCart();
-      navigate(`/receipt/${receipt.purchase_code}`, { state: { receipt, justPlaced: true } });
+      navigate(`/receipt/${receipt.purchase_code}`, { state: { justPlaced: true } });
     } catch (err) {
       setErrorMsg(err?.message || 'Checkout failed. Please try again.');
     } finally {
@@ -196,7 +213,7 @@ export default function CheckoutPage() {
                   <div className="pay-gateway">
                     <div className="field">
                       <label className="field__label" htmlFor="sim-account">
-                        Card or bKash number
+                        Demo payment number
                       </label>
                       <input
                         id="sim-account"
@@ -211,7 +228,7 @@ export default function CheckoutPage() {
                         required={paymentMethod === 'online'}
                       />
                       <small id="sim-account-hint" className="field__hint">
-                        This is a course demo: use any number of 6 or more digits. Nothing is charged and the number is not stored.
+                        Use a made-up number with at least 6 digits. Never enter real payment details.
                       </small>
                     </div>
                   </div>

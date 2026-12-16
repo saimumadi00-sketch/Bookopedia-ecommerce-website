@@ -14,54 +14,43 @@ const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(undefined);
-  const [role, setRole] = useState(null);
+  const [profile, setProfile] = useState(null);
+  const account = session?.user;
+  const role = account && profile?.id === account.id ? profile.role : null;
 
   useEffect(() => {
-    let active = true;
-
-    async function syncRole(nextSession) {
-      if (!active) return;
-      if (!nextSession?.user?.id) {
-        setRole(null);
-        authService.currentRole = null;
-        return;
-      }
-      const resolvedRole = await authService.fetchUserRole(nextSession.user.id);
-      if (active) setRole(resolvedRole);
-    }
-
-    supabase.auth.getSession().then(({ data }) => {
-      if (!active) return;
-      setSession(data.session);
-      syncRole(data.session);
-    });
-
+    // Supabase also sends INITIAL_SESSION on subscription.
     const { data } = supabase.auth.onAuthStateChange((_event, next) => {
-      if (!active) return;
       setSession(next);
-      syncRole(next);
+      if (!next) setProfile(null);
     });
-
-    return () => {
-      active = false;
-      data.subscription.unsubscribe();
-    };
+    return () => data.subscription.unsubscribe();
   }, []);
 
-  const account = session?.user;
+  useEffect(() => {
+    const id = session?.user.id;
+    if (!id) return;
+    let active = true;
+    authService.fetchUserRole(id).then((role) => {
+      if (active) setProfile({ id, role });
+    });
+    return () => { active = false; };
+  }, [session]);
+
   // full_name is display-only (user-editable metadata); never use it for permissions.
   const user = account
     ? {
         id: account.id,
         email: account.email,
         name: account.user_metadata?.full_name || account.email.split('@')[0],
-        role: role ?? 'customer',
+        role,
       }
     : null;
 
   const value = {
     user,
-    role: user ? role ?? 'customer' : null,
+    role,
+    canShop: session !== undefined && (!user || role === 'customer'),
     // wait for the role too, or a hard load of /admin reads 'customer' and redirects an admin away
     ready: session !== undefined && (!session || role !== null),
 
@@ -79,7 +68,6 @@ export function AuthProvider({ children }) {
 
     async logout() {
       await authService.logout();
-      setRole(null);
     },
   };
 

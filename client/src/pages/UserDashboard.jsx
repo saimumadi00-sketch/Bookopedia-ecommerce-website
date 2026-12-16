@@ -17,6 +17,7 @@ const shortDate = (iso) => new Date(iso).toLocaleDateString('en-BD', { dateStyle
 
 function OrderCard({ order }) {
   const { addItem } = useCart();
+  const { role } = useAuth();
   const [note, setNote] = useState('');
   const items = order.order_items || [];
 
@@ -54,7 +55,7 @@ function OrderCard({ order }) {
         </div>
         <div className="acct-order__actions">
           <Link className="btn btn--sm btn--red" to={`/receipt/${order.purchase_code}`}>Track &amp; receipt</Link>
-          {items.length > 0 && (
+          {role === 'customer' && items.length > 0 && (
             <button className="btn btn--sm" type="button" onClick={buyAgain}>Buy again</button>
           )}
           <p className="acct-order__note" role="status">{note}</p>
@@ -138,9 +139,9 @@ export default function UserDashboard() {
   const firstName = (user?.name || '').split(' ')[0];
 
   const tiles = [
-    { to: '#orders', title: 'Your orders', text: ordersLoading ? 'Track, view receipts or buy again' : `${orders.length} placed · ${openCount} on the way` },
+    { to: '#orders', title: 'Your orders', text: ordersLoading ? 'Loading orders…' : `${orders.length} placed · ${openCount} on the way` },
     { to: '#security', title: 'Login & security', text: 'Change your name or password' },
-    { to: '/cart', title: 'Your cart', text: itemCount ? `${itemCount} ${itemCount === 1 ? 'book' : 'books'} · ${formatBDT(subtotal)}` : 'Your cart is empty' },
+    ...(role === 'customer' ? [{ to: '/cart', title: 'Your cart', text: itemCount ? `${itemCount} ${itemCount === 1 ? 'book' : 'books'} · ${formatBDT(subtotal)}` : 'Your cart is empty' }] : []),
     { to: '/books', title: 'Browse the stalls', text: 'Find your next book by genre, author or ISBN' },
     ...(role === 'admin' ? [{ to: '/admin', title: 'Store admin', text: 'Orders, stock and the catalogue', admin: true }] : []),
   ];

@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
     { "source": "/", "destination": "/index.html" },
-    { "source": "/(books|login|register|forgot-password|reset-password|cart|checkout|dashboard|admin)", "destination": "/index.html" },
+    { "source": "/(showcase|books|login|register|forgot-password|reset-password|cart|checkout|dashboard|admin)", "destination": "/index.html" },
     { "source": "/books/:isbn", "destination": "/index.html" },
     { "source": "/receipt/:code", "destination": "/index.html" }
   ],

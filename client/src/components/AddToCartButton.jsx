@@ -4,12 +4,14 @@ import { useAuth } from '../lib/auth.jsx';
 import { useCart } from '../lib/cart.jsx';
 
 export default function AddToCartButton({ book, quantity = 1, compact = false }) {
-  const { user } = useAuth();
+  const { user, canShop } = useAuth();
   const { addItem } = useCart();
   const navigate = useNavigate();
   const location = useLocation();
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState('');
+
+  if (!canShop) return null;
 
   const bookId = book?.book_id ?? book?.id;
   const stock = Number(book?.stock ?? book?.stock_qty ?? 0);

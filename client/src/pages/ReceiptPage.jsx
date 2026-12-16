@@ -7,14 +7,15 @@ import OrderFlags, { stageIndex } from '../components/OrderFlags.jsx';
 export default function ReceiptPage() {
   const { purchaseCode } = useParams();
   const location = useLocation();
-  const [receipt, setReceipt] = useState(location.state?.receipt || null);
-  const [loading, setLoading] = useState(!location.state?.receipt);
+  const [receipt, setReceipt] = useState(null);
+  const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
 
   useEffect(() => {
-    if (receipt && receipt.purchase_code === purchaseCode) return;
     let active = true;
     setLoading(true);
+    setErrorMsg('');
+    setReceipt(null);
     cartService
       .fetchOrderByCode(purchaseCode)
       .then((order) => {
@@ -39,9 +40,9 @@ export default function ReceiptPage() {
     return () => {
       active = false;
     };
-  }, [purchaseCode, receipt]);
+  }, [purchaseCode]);
 
-  if (loading) {
+  if (loading || (receipt && receipt.purchase_code !== purchaseCode)) {
     return (
       <section className="section">
         <div className="container"><p className="lane__status" role="status">Loading your invoice…</p></div>
@@ -67,6 +68,7 @@ export default function ReceiptPage() {
     timeStyle: 'short',
   });
   const isCash = receipt.payment_method !== 'online';
+  const cashPaid = isCash && receipt.payment_status === 'paid';
   const orderStatus = receipt.order_status
     ? receipt.order_status.charAt(0).toUpperCase() + receipt.order_status.slice(1)
     : null;
@@ -76,7 +78,7 @@ export default function ReceiptPage() {
       <title>{`Invoice ${receipt.purchase_code} — Bookopedia`}</title>
       <section className="section">
         <div className="container receipt">
-          {location.state?.justPlaced && (
+          {location.state?.justPlaced && !cashPaid && (
             <div className="receipt__placed" role="status">
               <p className="receipt__placed-title">Order placed. Thank you, {receipt.customer_name?.split(' ')[0]}.</p>
               <p>
@@ -98,7 +100,7 @@ export default function ReceiptPage() {
                 {orderStatus && <p><strong>Order status:</strong> {orderStatus}</p>}
                 <p>
                   <strong>Payment:</strong>{' '}
-                  {isCash ? 'Due on delivery' : 'Paid (simulated)'}
+                  {isCash ? (cashPaid ? 'Paid on delivery' : 'Due on delivery') : 'Paid (simulated)'}
                 </p>
               </div>
             </div>
@@ -152,7 +154,7 @@ export default function ReceiptPage() {
               <tfoot>
                 <tr>
                   <td colSpan={3} className="receipt__total-label">
-                    {isCash ? 'Total due on delivery' : 'Total paid (simulated)'}
+                    {isCash ? (cashPaid ? 'Total paid' : 'Total due on delivery') : 'Total paid (simulated)'}
                   </td>
                   <td className="num">{formatBDT(receipt.total_amount)}</td>
                 </tr>

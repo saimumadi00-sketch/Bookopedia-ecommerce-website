@@ -26,9 +26,9 @@ function Account() {
     const firstName = user.name?.trim()?.split(/\s+/)[0] || user.email;
     return (
       <div className="site-header__auth">
-        <Link to="/cart" className="link-paint">
+        {role === 'customer' && <Link to="/cart" className="link-paint">
           Cart{itemCount > 0 ? ` (${itemCount})` : ''}
-        </Link>
+        </Link>}
         <Link to="/dashboard" className="link-paint">Dashboard</Link>
         {role === 'admin' && (
           <Link to="/admin" className="link-paint">Admin</Link>
@@ -67,6 +67,7 @@ export default function Layout() {
               <Link to="/books">Browse books</Link>
               <Link to="/#stalls">Genres</Link>
               <Link to="/#ordering">How ordering works</Link>
+              <a href="/showcase">Showcase</a>
             </nav>
             <Account />
           </div>
