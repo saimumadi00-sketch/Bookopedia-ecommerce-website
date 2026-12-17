@@ -60,11 +60,11 @@ test('invalid checkout does not partially reserve stock', () => {
   assert.deepEqual(db, before)
 })
 
-test('prepaid cancellation restores stock and notifies watchers once', () => {
+test('unpaid online-order cancellation restores stock and notifies watchers once', () => {
   const db = fixture()
   db.books[0].stock = 1
   const order = placeOrder(db, 'a', { ...details, payment: 'bkash' })
-  assert.ok(order.paid)
+  assert.equal(order.paid, false)
   db.users[1].alerts.push('1')
   assert.throws(() => transition(db, order.id, 'cancelled', 'b'))
   assert.throws(() => transition(db, order.id, 'processing', 'a'))

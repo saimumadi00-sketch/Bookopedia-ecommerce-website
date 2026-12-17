@@ -54,6 +54,7 @@ body {
 ::selection { background: var(--marigold); color: var(--ink); }
 
 h1, h2, h3, h4 { font-family: var(--font-display); line-height: 1.02; margin: 0; text-wrap: balance; word-spacing: .1em; }
+p { text-wrap: pretty; }
 p { margin: 0; }
 ul, ol { margin: 0; padding: 0; list-style: none; }
 a { color: inherit; text-underline-offset: 4px; }

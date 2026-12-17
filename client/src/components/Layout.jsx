@@ -74,7 +74,7 @@ export default function Layout() {
     </main>
     <footer className="site-footer"><div className="container site-footer__inner">
       <Wordmark as="p" className="wordmark--footer" />
-      <p>{t('Prices in BDT. Pay cash on delivery. Online payments are simulated.','দাম টাকায়। ডেলিভারির সময় নগদে পরিশোধ করুন। অনলাইন পেমেন্ট সিমুলেটেড।')}</p>
+      <p>{t('Prices in BDT. Pay cash on delivery. Online payment is not connected yet.','দাম টাকায়। ডেলিভারির সময় নগদে পরিশোধ করুন। অনলাইন পেমেন্ট এখনো চালু হয়নি।')}</p>
     </div></footer>
   </MotionConfig></LazyMotion>;
 }

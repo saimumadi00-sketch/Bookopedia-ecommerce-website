@@ -89,7 +89,7 @@ export function placeOrder(db, userId, { region, address, phone, payment, code =
   const date = new Date().toISOString()
   const order = {
     id: crypto.randomUUID(), userId, date, items, ...totals, ...details,
-    payment, paid: payment !== 'cash', coupon, reason: '', history: [],
+    payment, paid: false, coupon, reason: '', history: [],
   }
   for (const item of items) db.books.find(b => b.id === item.bookId).stock -= item.qty
   user.cart = []

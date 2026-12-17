@@ -1,7 +1,7 @@
 .showcase .browse { overflow-wrap: anywhere; }
 .showcase .browse summary { cursor: pointer; font-weight: 700; }
 .showcase .browse details[open] summary { margin-bottom: .75rem; }
-.showcase .browse details p { white-space: pre-line; border-inline-start: 4px solid var(--marigold); padding-inline: 1rem; }
+.showcase .browse details p { white-space: pre-line; border-inline-start: 1px solid var(--line); padding-inline: 1rem; }
 .showcase .browse .browse-query { flex: 1 1 18rem; min-width: 0; }
 .showcase .browse input[type=number] { width: 7rem; }
 .showcase .browse textarea { display: block; width: 100%; min-height: 6rem; }
@@ -20,7 +20,7 @@
 .showcase .browse-cover {
   display: flex; flex-direction: column; align-items: center; justify-content: space-between;
   margin: auto; width: min(100%, 10rem); aspect-ratio: 2/3; object-fit: contain;
-  color: #fff9e5; box-shadow: 3px 4px 0 #0003, 5px 7px 10px #0002;
+  color: #fff9e5; box-shadow: 2px 4px 10px rgba(26, 20, 18, .3);
   text-align: center; line-height: 1.25; font-size: 1rem;
 }
 .showcase span.browse-cover {

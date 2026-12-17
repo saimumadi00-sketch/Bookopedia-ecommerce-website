@@ -160,35 +160,6 @@ class AuthService {
     return { message: 'Password updated. You are signed in.' };
   }
 
-  async fetchBooks() {
-    const { data, error } = await supabase
-      .from('books')
-      .select('book_id, title, author, price, stock_qty, low_stock_threshold')
-      .order('book_id', { ascending: true });
-    if (error) throw toApiError(error);
-    return data || [];
-  }
-
-  async createBook({ title, author, price, stock_qty, low_stock_threshold }) {
-    const { error } = await supabase.from('books').insert({
-      title: title.trim(),
-      author: author.trim(),
-      price: Number(price),
-      stock_qty: Math.max(0, Number(stock_qty) || 0),
-      low_stock_threshold: Math.max(0, Number(low_stock_threshold) ?? 3),
-    });
-    if (error) throw toApiError(error);
-  }
-
-  async updateBookStock(bookId, stockQty) {
-    const safeStock = Math.max(0, Number(stockQty) || 0);
-    const { error } = await supabase
-      .from('books')
-      .update({ stock_qty: safeStock })
-      .eq('book_id', bookId);
-    if (error) throw toApiError(error);
-  }
-
   async logout() {
     const { error } = await supabase.auth.signOut();
     if (error) throw mapAuthError(error);

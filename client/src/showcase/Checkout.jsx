@@ -138,9 +138,9 @@ function Cart() {
             {Object.entries(payments).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select>
         </label>
-        <p className="show-muted">{t('Online payments and refunds are simulated.', 'অনলাইন পেমেন্ট ও রিফান্ড সিমুলেট করা হয়।')}</p>
+        <p className="show-muted">{t('Online payment is not connected yet. The order stays unpaid until delivery.', 'অনলাইন পেমেন্ট এখনো চালু হয়নি। ডেলিভারির আগ পর্যন্ত অর্ডারটি অপরিশোধিত থাকবে।')}</p>
         <div aria-live="polite">{error || <Totals value={totals} />}</div>
-        <button className="btn btn--red" disabled={busy || !!error}>{payment === 'cash' ? t('Place order', 'অর্ডার করুন') : t('Simulate payment & order', 'পেমেন্ট সিমুলেট করে অর্ডার করুন')}</button>
+        <button className="btn btn--red" disabled={busy || !!error}>{t('Place order', 'অর্ডার করুন')}</button>
       </section>}
     </form>
   </div>
@@ -150,7 +150,7 @@ export function Receipt({ order, standalone = false }) {
   const { db, user, run, busy, go, t, lang } = useStore()
   const owner = user.role === 'customer' && user.id === order.userId
   const buyer = owner ? user : db.users.find(u => u.id === order.userId)
-  const refunded = order.status === 'refunded' || (order.status === 'cancelled' && order.payment !== 'cash')
+  const refunded = order.status === 'refunded'
   const paymentStatus = refunded ? t('Refunded (simulated)', 'রিফান্ড (সিমুলেটেড)')
     : order.status === 'cancelled' ? t('No charge', 'কোনো চার্জ নেই')
     : !order.paid ? t('Due on delivery', 'ডেলিভারিতে পরিশোধ')
