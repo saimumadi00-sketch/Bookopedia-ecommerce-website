@@ -30,7 +30,7 @@ test('first purchase through refund reconciles stock, reports and notifications'
   const order = placeOrder(db, customer.id, {...customer.addresses[0], code:'WELCOME10', payment:'nagad'});
   assert.equal(order.discount, book.price / 10);
   assert.equal(book.stock, stock - 1);
-  assert.equal(analyticsReport(db, 'weekly').paid, before.paid + order.total);
+  assert.equal(analyticsReport(db, 'weekly').pending, before.pending + order.total);
   for (const status of ['processing','shipped','delivered']) transition(db, order.id, status, admin.id);
   assert.ok(purchased(db.orders, customer.id, book.id));
   transition(db, order.id, 'requested', customer.id, 'Damaged binding');

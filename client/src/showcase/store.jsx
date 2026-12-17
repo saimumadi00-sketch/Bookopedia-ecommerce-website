@@ -17,6 +17,7 @@ export function StoreProvider({children}) {
   const [error,setError] = useState('');
   const [busy,setBusy] = useState(false);
   const pending = useRef(false);
+  const loadedAt = useRef(0);
   const sequence = useRef(0);
   const [guestRecent,setGuestRecent] = useState([]);
   const [lang,setLang] = useState(() => localStorage.getItem('bookopedia.language') || 'en');
@@ -48,6 +49,7 @@ export function StoreProvider({children}) {
       if (data.viewer !== id) throw Error('Your session changed. Please reload.');
       setSnapshot(data);
       setError('');
+      loadedAt.current = Date.now();
     } catch (err) {
       if (ticket !== sequence.current) return;
       setError(err.message || 'Could not load the store.');
@@ -58,13 +60,15 @@ export function StoreProvider({children}) {
   useEffect(() => {
     refresh();
     const focus = () => { if (!pending.current) refresh(); };
-    window.addEventListener('focus',focus);
+    // The snapshot holds the whole store, so tab switches reuse a copy under a minute old.
+    const onFocus = () => { if (Date.now() - loadedAt.current > 60000) focus(); };
+    window.addEventListener('focus',onFocus);
     const channel = id && ready ? supabase.channel('orders-' + id)
       .on('postgres_changes',{event:'INSERT',schema:'public',table:'notifications',filter:'user_id=eq.' + id},focus)
       .subscribe() : null;
     return () => {
       sequence.current++;
-      window.removeEventListener('focus',focus);
+      window.removeEventListener('focus',onFocus);
       if (channel) supabase.removeChannel(channel);
     };
   },[id,ready,refresh]);

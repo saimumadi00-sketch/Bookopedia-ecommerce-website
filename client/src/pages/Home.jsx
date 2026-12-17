@@ -74,7 +74,7 @@ export default function Home() {
               </p>}
               <p className="desk__facts">
                 {t(`${books.length} titles across ${stalls.size} stalls`, `${stalls.size}টি স্টলে ${books.length}টি বই`)}
-                {' · '}{t('Cash on delivery or simulated payment', 'ক্যাশ অন ডেলিভারি বা সিমুলেটেড পেমেন্ট')}
+                {' · '}{t('Cash on delivery', 'ক্যাশ অন ডেলিভারি')}
               </p>
             </div>
           </div>
