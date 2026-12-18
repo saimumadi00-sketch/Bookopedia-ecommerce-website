@@ -1,4 +1,8 @@
 -- Run as postgres after migrations on a disposable local database.
+-- FILE: supabase/tests/store_checkout.sql — database tests for the live store_checkout(): input validation, coupons
+--   (genre, fixed, free shipping, expired, missing), totals that must match, online orders saved as paid and cash as
+--   pending, and stock/cart changes. Runs in a transaction that is rolled back.
+-- Design pattern: assertion-based SQL tests impersonating users via request.jwt.claims.
 begin;
 set local plpgsql.check_asserts = on;
 

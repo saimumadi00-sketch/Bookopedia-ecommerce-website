@@ -1,5 +1,11 @@
+-- FILE: supabase/tests/store_flow.sql — an end-to-end database scenario: a staff user and a reader are created, then the
+--   store_* functions are exercised in order (cart, checkout, admin transitions, notifications). Rolled back at the end.
+-- Design pattern: scenario test with fixed UUIDs and the reserved .invalid email domain (never real addresses).
+-- Start a transaction (nothing is kept).
 begin;
+-- Make ASSERT statements active.
 set local plpgsql.check_asserts = on;
+-- Two test accounts.
 insert into auth.users (id,email) values ('00000000-0000-4000-8000-000000000411','staff@example.invalid'),('00000000-0000-4000-8000-000000000412','reader@example.invalid');
 update public.profiles set role='admin' where id='00000000-0000-4000-8000-000000000411';
 set local role authenticated;

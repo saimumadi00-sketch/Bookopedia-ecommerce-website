@@ -1,5 +1,11 @@
+// FILE: server/tests/auth.test.js — Jest + supertest tests for the legacy /api/auth endpoints: register, login, /me,
+//   rate limiting, and the forgot/reset password flow (reading the email from mailer's test outbox).
+// Design pattern: HTTP-level integration tests against the real Express app and a throwaway MySQL (globalSetup.js).
+// supertest sends HTTP requests to the app in memory (no real port needed).
 const request = require('supertest');
+// The Express app under test.
 const app = require('../src/app');
+// Database pool (closed after the tests).
 const pool = require('../src/db/pool');
 const { outbox } = require('../src/services/mailer');
 

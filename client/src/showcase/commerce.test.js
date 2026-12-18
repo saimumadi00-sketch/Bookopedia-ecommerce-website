@@ -1,5 +1,13 @@
+// FILE: showcase/commerce.test.js — unit tests for showcase/commerce.js: price quotes, coupons (first order, per-customer
+//   limit, genre, minimum, cap, free shipping), placing orders, and the order state machine (who may move an order where,
+//   restocking on cancel/refund, back-in-stock alerts). These are the same rules the SQL functions store_checkout and
+//   store_transition enforce on the live site.
+// Design pattern: Arrange–Act–Assert unit tests on an in-memory store object, run by Node's built-in test runner (npm test).
+// Node test runner.
 import test from 'node:test'
+// Strict assertions.
 import assert from 'node:assert/strict'
+// Functions under test.
 import { quote, placeOrder, transition } from './commerce.js'
 
 const details = { address: 'Demo Road', phone: '01700000000', region: 'inside', payment: 'cash' }

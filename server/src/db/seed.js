@@ -1,8 +1,16 @@
 /* Seeds genres, a starter catalogue and one admin account. Safe to re-run. */
+// FILE: server/src/db/seed.js — fills the legacy MySQL database with sample data (npm run db:seed).
+// Design pattern: idempotent seed script (ON DUPLICATE KEY UPDATE makes re-runs harmless); runnable as a script or a module.
+// Connected to: db/pool.js, config/env.js, server/tests/globalSetup.js (seeds the test database).
+
+// Password hashing for the admin account.
 const bcrypt = require('bcrypt');
+// bcrypt cost.
 const env = require('../config/env');
+// Database pool.
 const pool = require('./pool');
 
+// Genres: [name, description, slug].
 const categories = [
   ['Novel', 'Literary and popular fiction', 'novel'],
   ['Science Fiction', 'Futures, space and speculative worlds', 'science-fiction'],
@@ -29,9 +37,12 @@ const books = [
   ['Steve Jobs', 'Walter Isaacson', '9781451648539', 980, 9, 'biography', 2011, 'The authorised biography.'],
 ];
 
+// seed(): insert genres, books and the admin user. silent = no console output (used by tests).
 async function seed({ silent = false } = {}) {
+  // Logger or no-op.
   const log = silent ? () => {} : console.log;
 
+  // Insert each genre (parameter binding `?` prevents SQL injection).
   for (const [name, description, slug] of categories) {
     await pool.execute(
       `INSERT INTO categories (category_name, description, slug) VALUES (?, ?, ?)
@@ -39,9 +50,12 @@ async function seed({ silent = false } = {}) {
       [name, description, slug]
     );
   }
+  // Read back the genre ids.
   const [cats] = await pool.query('SELECT category_id, slug FROM categories');
+  // slug → id lookup.
   const idBySlug = Object.fromEntries(cats.map((c) => [c.slug, c.category_id]));
 
+  // Insert each book under its genre id.
   for (const [title, author, isbn, price, stock, slug, year, description] of books) {
     await pool.execute(
       `INSERT INTO books (category_id, title, author, isbn, price, stock_qty, published_year, description)
@@ -51,18 +65,23 @@ async function seed({ silent = false } = {}) {
     );
   }
 
+  // Admin login (override with environment variables; the default is for local development only).
   const adminEmail = (process.env.SEED_ADMIN_EMAIL || 'admin@bookopedia.local').toLowerCase();
   const adminPassword = process.env.SEED_ADMIN_PASSWORD || 'Admin@12345';
+  // Store only the bcrypt hash, never the password.
   const hash = await bcrypt.hash(adminPassword, env.bcryptRounds);
+  // Insert the admin (or make sure the existing account is an admin).
   await pool.execute(
     `INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, 'Admin')
      ON DUPLICATE KEY UPDATE role = 'Admin'`,
     ['Store Administrator', adminEmail, hash]
   );
 
+  // Summary.
   log(`Seeded ${categories.length} categories, ${books.length} books, admin ${adminEmail}`);
 }
 
+// Run directly (node src/db/seed.js) → seed, then close the pool; on failure print the error and exit 1.
 if (require.main === module) {
   seed()
     .then(() => pool.end())
@@ -72,4 +91,5 @@ if (require.main === module) {
     });
 }
 
+// Exported for tests.
 module.exports = seed;

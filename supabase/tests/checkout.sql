@@ -1,4 +1,7 @@
 -- Run as postgres on a disposable local Supabase database.
+-- FILE: supabase/tests/checkout.sql — database tests for the OLD process_checkout() (superseded): stock checks, order
+--   creation, admin block, delivery marking paid. Everything runs in one transaction that is rolled back at the end.
+-- Design pattern: assertion-based SQL tests (ASSERT inside DO blocks; plpgsql.check_asserts turns them on).
 begin;
 set local plpgsql.check_asserts = on;
 
