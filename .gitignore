@@ -19,12 +19,7 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
-# Local AI tool / editor config
-.codex/
-.gemini/
-# .claude/ stays local except the shared settings that block agent pushes (see AGENTS.md)
-.claude/*
-!.claude/settings.json
+# Editor config
 .vscode/
 .idea/
 
