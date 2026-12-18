@@ -1,5 +1,10 @@
 // Checks the live Supabase catalogue the way the storefront uses it: as an anonymous visitor.
 // Run: npm test (reads VITE_SUPABASE_* from .env).
+// FILE: client/tests/catalogue.test.js — integration tests against the LIVE Supabase project as a guest (anon key):
+//   search_books() searching, filtering, sorting and paging, book_list/genre_list views, and that guests cannot write.
+// Design pattern: black-box integration testing through the public API (the same way the browser talks to Supabase).
+// Connected to: supabase/migrations/20261130120000_catalogue.sql (search_books, views), client/.env (project URL and key).
+// Node test runner.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createClient } from '@supabase/supabase-js';

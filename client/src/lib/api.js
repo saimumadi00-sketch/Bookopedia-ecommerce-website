@@ -1,54 +1,36 @@
-import { useEffect, useState } from 'react';
-import { supabase } from './supabase.js';
+// FILE: lib/api.js — one error type for the whole app, and a converter from Supabase errors into it.
+// Design patterns:
+//   - Custom Exception: ApiError extends the built-in Error with an HTTP-like status and per-field messages.
+//   - Adapter: toApiError() converts many different error shapes (network failure, PostgREST, Supabase Auth)
+//     into one ApiError shape, so the forms only need to understand one kind of error.
+// Connected to: lib/AuthService.js (throws ApiError, uses toApiError), components/NoticeBoard.jsx (useSubmit reads
+//   .message and .fields to show the form alert and the red messages under each field).
 
+// ApiError: an Error that also carries `status` and `fields`.
 export class ApiError extends Error {
+  // status: 0 = network, 400 = bad input, 500 = server; message: text for the visitor; fields: { email: '...', password: '...' }.
   constructor(status, message, fields = {}) {
+    // Sets this.message via the built-in Error constructor.
     super(message);
+    // Stored so callers can tell input errors from server or network errors.
     this.status = status;
+    // Per-field messages shown next to each form input.
     this.fields = fields;
   }
 }
 
 /** Turns a Supabase/PostgREST error into something a visitor can read. */
+// toApiError: Adapter from "any error" to ApiError.
 export function toApiError(error) {
+  // Already converted → return it unchanged (safe to call twice).
   if (error instanceof ApiError) return error;
+  // The browser could not reach the server (offline, DNS, CORS): show a connection message instead of "Failed to fetch".
   if (/fetch|network/i.test(error?.message ?? '')) {
+    // Status 0 means "no response at all".
     return new ApiError(0, 'Cannot reach the store. Check your connection and try again.');
   }
+  // PostgreSQL error 22023 (invalid_parameter_value): the database functions raise it with a readable message, so show it as is.
   if (error?.code === '22023') return new ApiError(400, error.message);
+  // Anything else: keep its status and message if present, otherwise use a generic message.
   return new ApiError(error?.status ?? 500, error?.message || 'Something went wrong. Please try again.');
-}
-
-async function run(query) {
-  const { data, error } = await query;
-  if (error) throw toApiError(error);
-  return data;
-}
-
-export const searchBooks = ({ q, genre, sort = 'title', page = 1, pageSize = 24 }) =>
-  run(supabase.rpc('search_books', { q: q || null, genre: genre || null, sort, page_size: pageSize, page_number: page }));
-
-export async function fetchBook(isbn) {
-  const book = await run(supabase.from('book_list').select('*').eq('isbn', isbn.replace(/-/g, '')).maybeSingle());
-  if (!book) throw new ApiError(404, 'No book with this ISBN');
-  return book;
-}
-
-export const fetchGenres = () => run(supabase.from('genre_list').select('*').order('id'));
-
-/** Runs `load` whenever `key` changes; keeps the last good data while the next load is in flight. */
-export function useApi(key, load) {
-  const [state, setState] = useState({ data: null, error: null, loading: true });
-  useEffect(() => {
-    let current = true;
-    setState((s) => ({ ...s, loading: true, error: null }));
-    load().then(
-      (data) => current && setState({ data, error: null, loading: false }),
-      (error) => current && setState({ data: null, error: toApiError(error), loading: false })
-    );
-    return () => { current = false; };
-    // `load` is a fresh closure each render; `key` says when its inputs changed.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
-  return state;
 }

@@ -1,5 +1,11 @@
+// FILE: showcase/analytics.test.js — unit tests for showcase/analyticsReport.js: paid vs pending totals, period
+//   boundaries in Dhaka time (daily/weekly/monthly), rates, and that CSV export neutralises formula injection.
+// Design pattern: Arrange–Act–Assert unit tests with a fixed "now" so results are deterministic.
+// Node test runner.
 import { test } from 'node:test';
+// Strict assertions.
 import assert from 'node:assert/strict';
+// Functions under test.
 import { analyticsReport, rate, reportCsv } from './analyticsReport.js';
 
 const now = Date.parse('2026-01-04T18:00:00Z'); // Monday midnight in Dhaka

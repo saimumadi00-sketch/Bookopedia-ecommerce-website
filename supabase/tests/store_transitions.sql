@@ -1,4 +1,7 @@
 -- Run as postgres on a disposable local Supabase database.
+-- FILE: supabase/tests/store_transitions.sql — database tests for store_transition(): allowed and forbidden moves for
+--   admins and customers, return reasons, restocking on cancel/refund, paid→refunded, audit and notifications.
+-- Design pattern: assertion-based SQL tests of the order state machine; rolled back at the end.
 begin;
 set local plpgsql.check_asserts = on;
 

@@ -1,5 +1,11 @@
+// FILE: server/tests/catalogue.test.js — Jest + supertest tests for the legacy catalogue endpoints: listing, search,
+//   genre filter, sorting, paging, ISBN lookup, input validation and 404s.
+// Design pattern: HTTP-level integration tests against the real Express app and the seeded throwaway MySQL.
+// supertest sends HTTP requests to the app in memory.
 const request = require('supertest');
+// The Express app under test.
 const app = require('../src/app');
+// Database pool (closed after the tests).
 const pool = require('../src/db/pool');
 
 afterAll(() => pool.end());

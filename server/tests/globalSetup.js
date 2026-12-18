@@ -1,5 +1,8 @@
 /* Starts a throwaway MySQL 8.4 (downloaded once, then cached) and applies the real
  * migrations and seed, so tests run against the same SQL as production. */
+// FILE: server/tests/globalSetup.js — Jest global setup (runs once before all test files).
+// Design pattern: Test fixture — an isolated, disposable database per test run, so tests never touch real data.
+// Connected to: server/package.json (jest config), src/db/migrate.js and src/db/seed.js, globalTeardown.js (stops it).
 const { createDB } = require('mysql-memory-server');
 
 module.exports = async () => {
