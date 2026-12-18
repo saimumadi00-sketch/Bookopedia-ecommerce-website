@@ -130,18 +130,15 @@ supabase/
 server/           legacy Express + MySQL API (not used by the site)
 ```
 
-## Git, GitHub and AI agents
+## Git and GitHub
 
-**AI agents never push.** Only a person pushes to GitHub. All GitHub work goes through the local `git` repository.
+All GitHub work goes through the local `git` repository. Review changes before pushing:
 
-- Agents may make local commits **only when asked**. They never push, force-push, rewrite history, merge pull requests, or write to the repository through GitHub's API or MCP tools.
-- When work is ready, the agent says which commits are waiting. You review them and push yourself:
-  ```bash
-  git log --oneline origin/main..HEAD   # what will be pushed
-  git diff origin/main                  # the changes
-  git push origin main
-  ```
-- The full rules are in [`AGENTS.md`](AGENTS.md), which Claude Code (through `CLAUDE.md`), Codex, Cursor and other agents read. For Claude Code, [`.claude/settings.json`](.claude/settings.json) also **blocks** `git push` and GitHub's file-writing and merge tools, so the rule holds even if an agent ignores it.
+```bash
+git log --oneline origin/main..HEAD   # what will be pushed
+git diff origin/main                  # the changes
+git push origin main
+```
 
 ## Design
 
